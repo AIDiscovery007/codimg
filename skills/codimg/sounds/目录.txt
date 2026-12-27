@@ -1,0 +1,265 @@
+# 声音库的目录，make.py 照它渲染。每行：earshot 的名字 | 是什么 | 几遍 | 最长几秒（后两样不写就是 1 和 3.2）。
+# 名字前面有 * 的是配方：配方/ 里有同名文件（/ 换成 -）的是自己写的，没有的是 earshot 自带的；有 @ 的是现场录音。改了这里就重跑 make.py，说明见它开头
+## 环境 bed
+night/crickets | 夏夜虫鸣
+jungle/night | 雨林的夜，虫和蛙
+wind/trees | 风吹树叶
+wind/gale | 大风，一阵阵
+stream/brook | 小溪流过石头
+waves/sand | 沙滩上的小浪
+waves/rocks | 浪打礁石
+waves/pebbles | 浪退过卵石滩
+@sand/flow | 沙丘上的细沙往下淌 | 825860_13973196@2.5+10.4
+underwater/deep | 水底下
+rain/street | 夏天的雨
+rain/wood | 雨打木板、木屋檐
+rain/tin_roof | 雨打铁皮屋顶
+rain/umbrella | 伞底下的雨
+hail/roof | 冰雹打屋顶
+*snow/fall | 下雪天的静，雪片落下来沙沙的细响
+*snow/gust | 风卷着雪
+*snow/brush | 手拂开松松的积雪
+fire/camp | 篝火、壁炉噼啪
+cafe/busy | 热闹的饭馆：人声和碗碟
+city/street | 城里街上，车和脚步
+factory/workshop | 车间里的机器
+room_tone/quiet | 安静的屋里
+fridge/hum | 机器低低地嗡嗡响
+*waterfall | 瀑布
+*engine_room | 飞船、轮机舱的轰鸣
+## 脚步 step
+step/heels | 硬鞋底踩石板、瓷砖（室内大厅） | 0,2,4,6 | 0.5
+step/concrete | 踩水泥地、马路 | 2,3,7 | 0.45
+step/floorboard | 踩旧木地板、木桥 | 0,1,6,7 | 0.5
+step/lawn | 踩草地 | 1,2,4,7 | 0.6
+step/leaves | 踩落叶 | 0,1,4,6 | 0.6
+step/mud | 踩泥地 | 1,2,4,7 | 0.6
+step/pebbles | 踩碎石、沙砾 | 0,2,6,7 | 0.6
+step/powder | 踩雪 | 0,1,2,7 | 0.8
+step/puddle | 踩浅水、积水 | 0,3,4,6 | 0.7
+step/twigs | 踩林子里的枯枝 | 1,4,5,7 | 0.6
+## 走兽 one
+horse/neigh | 马嘶
+horse/trot | 马蹄嘚嘚
+cow/moo | 牛叫
+donkey/bray | 驴叫 | 1 | 5
+sheep/bleat | 绵羊咩
+goat/bleat | 山羊叫
+pig/oink | 猪哼
+dog/bark | 狗叫
+dog/small | 小狗汪汪
+puppy/whimper | 小狗呜咽
+*dog_growl | 狗低吼
+cat/meow | 猫叫
+cat/purr | 猫呼噜
+cat/hiss | 猫哈气
+wolf/howl | 狼嚎 | 1 | 4.4
+lion/roar | 狮子吼 | 1 | 4
+bear/growl | 熊低吼 | 1 | 5.8
+elephant/trumpet | 大象叫
+monkey/screech | 猩猩、猴子叫 | 5, | 4
+mouse/squeak | 老鼠吱吱
+snake/rattle | 蛇摇尾巴
+*monster_growl | 怪兽、恐龙低吼 | 1 | 4
+*dragon_roar | 龙吼 | 1 | 4.5
+*dragon_wings | 龙、大翅膀扇动 | 1 | 4
+*creature_steps | 带爪子的大家伙走路 | 1 | 4
+*giant_footsteps | 巨人、庞然大物的脚步 | 1 | 5
+*skeleton_rattle | 骷髅骨架哗啦响
+*whale_call | 鲸鱼叫 | 1 | 6
+## 飞鸟虫蛙 one
+chirp/robin | 小鸟啁啾
+owl/hoot | 猫头鹰
+crow/caw | 乌鸦
+rooster/crow | 公鸡打鸣
+chicken/cluck | 母鸡咯咯
+duck/quack | 鸭子
+geese/honk | 鹅、大雁
+parrot/squawk | 鹦鹉
+*seagull | 海鸥
+wings/flap | 扑翅膀飞走
+*woodpecker | 啄木鸟
+frog/croak | 青蛙
+bee/buzz | 蜜蜂嗡嗡
+fly/buzz | 苍蝇、小飞虫
+## 人 one
+laugh/person | 一个大人笑
+laugh/crowd | 几个人一起笑
+crowd/cheer | 一群人欢呼 | 1 | 4.5
+applause/audience | 鼓掌
+snore/person | 打呼噜 | 1 | 2.6
+yawn/person | 打哈欠 | 3,
+sigh/person | 叹气 | 1,
+gasp/breath | 倒吸一口气
+breath/pant | 喘气
+cough/person | 咳嗽
+sneeze/person | 打喷嚏
+hiccup/person | 打嗝
+baby/cry | 婴儿哭
+scream/person | 尖叫
+kiss/lips | 亲一下
+whistle/person | 吹口哨
+heart/beat | 心跳
+teeth/chatter | 冷得牙齿打战 | 5,
+*ghost_moan | 鬼魂呜咽 | 1 | 4
+*zombie_groan | 僵尸、怪人哼 | 1 | 4
+*evil_laugh | 坏蛋大笑 | 1 | 4
+clap/hands | 拍一下手
+person/fall | 摔了一跤
+## 衣物手边 one
+cloth/rustle | 衣服窸窣 | 5,
+cloth/flag | 旗子、帆、裙摆、帘子抖动
+curtain/draw | 拉窗帘
+page/turn | 翻书页
+book/shut | 合上书
+paper/ball | 揉纸
+crisp_packet/rustle | 锡纸包装窸窣 | 2, | 4
+envelope/tear | 撕开包装 | 7, | 2.7
+next/page | 翻牌啪地落下 | 0,2,3 | 0.6
+back/turn | 抽一张牌 | 2,3 | 0.5
+pencil/write | 铅笔写字、画画
+scissors/cut | 剪刀
+broom/sweep | 扫地
+keys/bunch | 一串钥匙、首饰、铃饰叮当
+coins/floor | 一把硬币落地
+dice/throw | 骰子、小木块落桌
+match/light | 划火柴
+blow/puff | 吹蜡烛
+camera/shutter | 按快门
+clock/mechanical | 钟表滴答 | 1,
+toy/squeak | 橡皮玩具叫
+balloon/burst | 气球爆
+ball/bounce | 球弹一下
+ball/kick | 踢球 | 1,
+*wind_up_toy | 发条玩具
+*blocks_falling | 积木哗啦倒了
+spray_can/spray | 喷漆、喷气
+skateboard/roll | 滑板 | 1 | 4
+ice_skate/glide | 滑冰 | 1 | 4
+## 门窗家具 one
+door/creak | 木头、旧门、石像吱呀
+door/opening | 开门
+door/shut | 关门
+door/slam | 摔门
+door/knock | 敲门
+doorbell/ring | 门铃
+gate/metal | 大铁门
+*stone_door | 石门磨着地打开 | 1 | 5
+lock/key | 钥匙开锁
+drawer/wood | 拉抽屉
+window/open | 开窗
+floor/creak | 地板吱呀 | 2,
+swing/creak | 秋千、挂着的木牌来回响 | 1 | 5
+*creaky_ship | 木船吱呀 | 1 | 6
+sofa/sit | 坐进沙发
+chain/rattle | 铁链
+glass/break | 玻璃碎
+glass/cheers | 碰杯
+glass/tap | 玻璃轻响
+plate/break | 盘子碎
+cork/bottle | 拔瓶塞
+switch/industrial | 大电闸 | 1 | 1.6
+switch/lamp | 台灯、手电开关
+switch/wall | 墙上的开关
+bulb/burst | 灯泡炸了
+## 吃喝厨房 one
+drink/pour | 倒水、倒茶
+kettle/whistle | 水壶叫 | 1 | 4
+pot/boil | 锅里咕嘟
+pan/sizzle | 煎锅滋啦
+knife/chop | 切菜
+cutlery/plate | 碗筷刀叉 | 1,
+pot/clang | 锅碗当啷
+spoon/stir | 搅杯子
+ice/cubes | 冰块进杯
+apple/bite | 咬一口苹果
+can/open | 开汽水
+## 水 one
+splash/plunge | 扑通落水
+water/plop | 咕咚一声
+straw/bubbles | 水里冒泡
+hose/spray | 喷水、喷泉 | 1 | 4
+## 天地火 one
+*snow/slide | 积雪从屋顶上滑下来
+*snow/flump | 一团雪落在雪地上 | 1,2,3,4 | 1.2
+thunder/roll | 远雷 | 5, | 6
+thunder/crack | 炸雷 | 1 | 6
+ice/crack | 冰裂
+fire/whoosh | 火苗呼地窜起
+*dragon_fire | 喷火 | 1 | 4
+*rocks_tumbling | 石头滚落
+@sand/pour | 一把细沙洒下去 | 627070_457982@49.8+3, 627070_457982@19+2.8
+tree/fall | 大树倒下 | 1 | 6
+twigs/snap | 折断树枝
+explosion/far | 远处爆炸
+explosion/near | 近处爆炸
+whoosh/cloth | 扇子、翅膀扇一下
+whoosh/soft | 轻轻掠过
+whoosh/heavy | 大东西掠过
+## 烟花 one
+# 真烟花的现场录音，Freesound 上的 CC0。第三栏一遍一段，写成：录音号_上传的人@从第几秒+几秒。网页是 https://freesound.org/s/录音号/
+@firework/launch | 烟花发射，炮筒里闷闷一声 | 27757_43744@81.07+0.4, 27757_43744@85.05+0.42, 27757_43744@77.02+0.4
+@firework/whistle | 烟花升空的哨音 | 455547_2247456@0.05+1.5, 456316_1030167@7.56+1.45
+@firework/burst | 大烟花炸开 | 14742_43744@6.55+2.4, 14742_43744@9.28+1.27, 14742_43744@4.84+1.42
+@firework/pop | 小烟花炸开 | 27757_43744@23.75+1.55, 27757_43744@9.7+1.85, 15000_43744@44.75+1.7, 27757_43744@65.15+2
+@firework/crackle | 烟花炸开后密密的噼啪 | 588198_9129912@1.2+1.3, 750682_16236894@0.04+1.2
+@firework/ember | 余烬快落尽，零星几声噼啪 | 445237_1844073@1.96+1.85
+## 车船机器 one
+car_engine/start | 汽车发动
+car_horn/honk | 汽车喇叭
+pass/car | 汽车开过 | 2, | 5
+motorcycle/pass | 摩托开过 | 1 | 5
+motorboat/run | 摩托艇 | 2, | 4
+tyres/screech | 急刹车
+bicycle_bell/ring | 自行车铃
+bicycle/freewheel | 自行车轮空转
+train/horn | 火车鸣笛
+train/pass | 火车开过 | 1, | 5
+steam_engine/chuff | 蒸汽火车 | 1 | 5
+ship_horn/blast | 轮船汽笛 | 1 | 5
+pass/jet | 飞机掠过 | 1 | 5
+helicopter/rotor | 直升机 | 1 | 4
+rocket/launch | 火箭升空 | 1 | 6
+siren/pass | 警车开过 | 1 | 5
+tractor/idle | 拖拉机 | 4, | 4
+*mech_steps | 大机器人走路 | 1 | 4
+*robot_arm | 机器人、机械臂转动
+*spaceship_flyby | 飞船掠过 | 1 | 5
+*ufo_hover | 飞碟悬着 | 1 | 4
+drill/electric | 电钻
+saw/wood | 锯木头
+hammer/nail | 钉钉子
+anvil/strike | 打铁
+typewriter/key | 打字机
+phone/ring | 电话响
+*film_projector | 老放映机 | 1 | 5
+## 兵器打斗 one
+sword/draw | 拔剑
+sword/swing | 挥剑
+clash/sword | 刀剑相碰
+bow/shot | 放箭 | 3,
+whip/crack | 甩鞭子
+punch/body | 打一拳
+gunshot/rifle | 枪响
+*cannon | 开炮
+metal/drop | 盔甲、铁器落地
+## 乐器 one
+note/harp | 竖琴拨一下
+note/felt_piano | 钢琴
+note/pizzicato | 拨弦
+note/marimba | 木琴
+brass/low | 铜管长音
+timpani/hit | 定音鼓
+frame_drum/deep | 手鼓、大鼓
+gong/hit | 大锣 | 1 | 6
+cymbal/orchestral | 大镲 | 1 | 4
+tambourine/shake | 铃鼓
+shine/sweep | 一串细铃刮过 | 1,
+bongo/high | 小手鼓
+## 贴纸 one
+# 揭贴纸、贴下去、抽纸的现场录音，也是 Freesound 上的 CC0，写法同上
+@sticker/off | 揭下来：越揭越快，最后一下松脱 | 875952_19451555@2.25+0.62, 875952_19451555@3.98+0.72, 875952_19451555@0.5+0.66, 875952_19451555@4.96+0.5
+@sticker/tack | 慢慢揭起来，一小下一小下松开的粘声 | 555695_1038806@0.92+0.55, 555695_1038806@4.2+1.35
+@sticker/pat | 贴纸拍在桌上 | 249578_4205952@24.98+0.4, 249578_4205952@36.19+0.42, 249578_4205952@45.03+0.36, 249578_4205952@42.6+0.44
+@sticker/sheet | 一张纸从桌上抽走 | 464302_775844@0.2+1.22
+@sticker/rub | 手掌在膜上慢慢抹过去 | 46631_326544@6.85+0.8, 46631_326544@0.15+0.6, 46631_326544@1.85+0.6

@@ -1,0 +1,62 @@
+{
+ "name": "snow_flump",
+ "says": "a clump of snow landing softly in deep snow",
+ "dur": 1.0,
+ "space": "dry",
+ "layers": [
+  {
+   "sound": "step/powder",
+   "cut": [
+    0,
+    0.32
+   ],
+   "pitch": -9,
+   "lowpass": [
+    2000,
+    800
+   ],
+   "fade_in": 0.035,
+   "fade_out": 0.18,
+   "gain": 0
+  },
+  {
+   "sound": "land/soft",
+   "pitch": -5,
+   "lowpass": 560,
+   "fade_in": 0.03,
+   "gain": -2
+  },
+  {
+   "sound": "broom/sweep",
+   "cut": [
+    0.2,
+    0.7
+   ],
+   "pitch": -8,
+   "lowpass": [
+    1900,
+    600
+   ],
+   "fade_in": 0.03,
+   "fade_out": 0.35,
+   "gain": -5
+  },
+  {
+   "sound": "step/powder",
+   "at": 0.06,
+   "scatter": {
+    "rate": 70,
+    "rate_to": 4,
+    "dur": 0.65,
+    "pitch": 4,
+    "gain": 14,
+    "grain": 0.045,
+    "pan": 0.3
+   },
+   "highpass": 1100,
+   "lowpass": 7000,
+   "fade_in": 0.05,
+   "gain": -15
+  }
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "name": "snow_gust",
+ "says": "wind blowing loose powder snow",
+ "dur": 10,
+ "space": "dry",
+ "kind": "ambience",
+ "layers": [
+  {
+   "sound": "wind/trees",
+   "dur": 10,
+   "pitch": -3,
+   "highpass": 250,
+   "lowpass": 4500,
+   "gain": -2
+  },
+  {
+   "sound": "wind/gale",
+   "dur": 10,
+   "highpass": 160,
+   "lowpass": 1500,
+   "gain": 0
+  },
+  {
+   "sound": "step/powder",
+   "scatter": {
+    "rate": 260,
+    "dur": 10,
+    "pitch": 4,
+    "gain": 12,
+    "grain": 0.04,
+    "pan": 0.9
+   },
+   "highpass": 3000,
+   "gain": -14
+  }
+ ]
+}

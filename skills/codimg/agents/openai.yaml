@@ -1,0 +1,6 @@
+interface:
+  display_name: "codimg · 图片逆向成纯代码"
+  short_description: "把任意图片用纯代码高还原度复刻成网页、SVG 或动态版，还能让画里的人和东西活过来"
+  default_prompt: "用 $codimg 把这张图用纯代码 1:1 复刻出来，细节也要还原。"
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,72 @@
+# codimg
+
+English | [中文](README.zh.md)
+
+Redraw any picture as pure code, then make it playable.
+
+codimg is a skill for coding agents such as Claude Code, Codex, Cursor and Gemini CLI. Hand your agent a picture and it traces the pixels into vector data, then gives you a web page, SVG, JS module, PNG or video. The original image isn't embedded in the result.
+
+## Install
+
+```sh
+npx skills add AIDiscovery007/codimg
+```
+
+That installs it into the current project. Add `-g` to have it in every project:
+
+```sh
+npx skills add AIDiscovery007/codimg -g
+```
+
+Update it later with `npx skills update codimg`, or `npx skills update codimg -g` if you installed it with `-g`.
+
+## Use
+
+Put a picture in your project and ask your agent in plain words:
+
+- Recreate `poster.png` in code.
+- Turn `logo.png` into a clean SVG.
+- Split this icon sheet into separate SVGs.
+- Make the people in `painting.jpg` come alive at night.
+- Turn these eight photos into fireworks and film it.
+
+The skill's instructions are written in Chinese. You can talk to your agent in any language, and the pages it makes have Chinese and English buttons.
+
+## Plays
+
+| Play | What it does | Pictures |
+|---|---|---|
+| `stitch` Embroidery | Stitches the picture in silk, thread by thread | 1 or 2 |
+| `pack` Card Pack | Tear the foil and flip shiny cards | any number |
+| `letter` Letter | Tap a word and it becomes a picture | 1 to 12, with a text |
+| `night` After Dark | Lights off, and the picture wakes up | 1 |
+| `snow` Snowfall | Snow falls and settles on hats, roofs and streets | 1 |
+| `storm` Thunderstorm | Rain and lightning inside the picture | 1 |
+| `comic` Out of Frame | Reprints as a moving comic, a new mix every time | 1 |
+| `sticker` Sticker | Peel the subject off the page and stick it on a desk | 1 |
+| `bloom` Bloom | Brush the grass and flowers, and they sway back | 1 |
+| `firework` Fireworks | The night sky draws your picture | 1 to 8 |
+| `shatter` Shatter | Breaks into shards that form another picture | 1 to 8 |
+| `hole` Black Hole | Swallowed grain by grain, then given back | 1 to 8 |
+| `marble` Marbling | Comb the paint apart and watch it flow back | 1 to 8 |
+| `align` Alignment | Pieces that only line up from one angle | 1 to 3 |
+
+## Requirements
+
+- Node 22.20 or later to run the install and update commands above. codimg itself runs on Node 18 or later, with nothing else to install.
+- Chrome, Edge or Chromium, to read JPG, WebP and HEIC, export SVG and check pages.
+- ffmpeg, only to export video.
+- For `sticker` and `bloom`, an internet connection the first time. They download 60 to 150 MB of models and keep them in your user cache folder.
+- `GEMINI_API_KEY`, only if you want AI to split a picture into layers for `night`.
+
+## Privacy
+
+Tracing runs on your computer. Your agent may still send the picture to its own model when it looks at it. With `night --ai`, the picture is also sent to Google's Gemini API.
+
+## License
+
+[FSL-1.1-MIT](LICENSE.md). Use codimg for anything you like, except selling a product that competes with it. Each version becomes MIT two years after it comes out.
+
+What you make is yours. The pages, SVGs, modules, images and videos codimg gives you, including the code inside them, can be used for any purpose, commercial work included, with no notice needed.
+
+Third-party work is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Redrawing a picture doesn't change who owns it, so check the rights before you publish someone else's work.

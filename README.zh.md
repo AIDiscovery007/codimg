@@ -1,0 +1,70 @@
+# codimg
+
+[English](README.md) | 中文
+
+把任意图片用纯代码重新画出来，再让它变得能玩。
+
+codimg 是给 Claude Code、Codex、Cursor、Gemini CLI 这类编程 agent 用的 skill。把图交给 agent，它会把像素描成矢量数据，做成网页、SVG、JS 模块、PNG 或视频，成品里不嵌原图。
+
+## 安装
+
+```sh
+npx skills add AIDiscovery007/codimg
+```
+
+这样只装进当前项目。想在所有项目里都能用，加上 `-g`：
+
+```sh
+npx skills add AIDiscovery007/codimg -g
+```
+
+以后更新用 `npx skills update codimg`；当初加了 `-g` 的，更新时也加上。
+
+## 怎么用
+
+把图放进项目，直接跟 agent 说：
+
+- 用代码复刻 `海报.png`。
+- 把 `logo.png` 变成干净的 SVG。
+- 把这张图标合集拆成一个个 SVG。
+- 让 `画.jpg` 里的人晚上活过来。
+- 把这八张照片放成烟花，录成视频。
+
+## 玩法
+
+| 玩法 | 是什么 | 用几张图 |
+|---|---|---|
+| `stitch` 刺绣 | 一针一针绣出来 | 1 或 2 张 |
+| `pack` 开卡 | 撕开锡纸，翻出闪卡 | 几张都行 |
+| `letter` 文成画 | 点一个词，它化成一张画 | 一篇文章配 1 到 12 张 |
+| `night` 奇妙夜 | 关了灯，画里的人就醒了 | 1 张 |
+| `snow` 落雪 | 雪落下来，积在帽檐、屋顶和街道上 | 1 张 |
+| `storm` 霹雳 | 画里下雨，劈下闪电 | 1 张 |
+| `comic` 破格 | 印成一格会动的漫画，每次一套新演法 | 1 张 |
+| `sticker` 贴贴 | 主角揭下来，变成一张真贴纸 | 1 张 |
+| `bloom` 拂花 | 手一拂，花草弯开又站回来 | 1 张 |
+| `firework` 烟花 | 让夜空把画画出来 | 1 到 8 张 |
+| `shatter` 碎片变形 | 碎成万片，再拼成另一张 | 1 到 8 张 |
+| `hole` 黑洞 | 一粒粒吞进去，又原样吐出来 | 1 到 8 张 |
+| `marble` 湿拓 | 把颜料梳开，再看它流回去 | 1 到 8 张 |
+| `align` 错位 | 转到对的角度，碎片才合拢 | 1 到 3 张 |
+
+## 需要什么
+
+- Node 22.20 以上：跑上面的安装、更新命令要用。codimg 自己只要 Node 18 以上，不用再装别的依赖。
+- Chrome、Edge 或 Chromium：读 JPG、WebP、HEIC，导出 SVG 和检查网页时用。
+- ffmpeg：只有导出视频才用。
+- 联网：头一次用 `sticker`、`bloom` 要下载 60 到 150 MB 的模型，存在用户缓存里，以后不用再下。
+- `GEMINI_API_KEY`：只有想让 AI 替奇妙夜拆图层才用。
+
+## 隐私
+
+描图在你自己的电脑上完成。agent 看图时，可能会把图发给它自己的模型；用 `night --ai` 时，图还会发给 Google 的 Gemini。
+
+## 协议
+
+[FSL-1.1-MIT](LICENSE.md)。怎么用都行，只是不能拿 codimg 去卖同类的产品；每一版发布满两年，自动变成 MIT。
+
+做出来的东西归你：codimg 给你的网页、SVG、模块、图片和视频，连同里面的代码，想怎么用都行，商用也可以，不用署名。
+
+第三方内容列在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。重新画一遍不改变图的版权，发布别人的作品前先确认授权。

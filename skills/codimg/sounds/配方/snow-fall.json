@@ -1,0 +1,45 @@
+{
+ "name": "snow_fall",
+ "says": "snowflakes settling on fresh snow on a still winter day",
+ "dur": 10,
+ "space": "dry",
+ "kind": "ambience",
+ "layers": [
+  {
+   "sound": "step/powder",
+   "scatter": {
+    "rate": 390,
+    "dur": 10,
+    "pitch": 3,
+    "gain": 6,
+    "grain": 0.06,
+    "pan": 0.9
+   },
+   "highpass": 3000,
+   "lowpass": 7000,
+   "gain": -3
+  },
+  {
+   "sound": "step/powder",
+   "scatter": {
+    "rate": 8,
+    "dur": 10,
+    "pitch": 6,
+    "gain": 14,
+    "grain": 0.02,
+    "pan": 0.9
+   },
+   "highpass": 2000,
+   "lowpass": 9000,
+   "gain": -6
+  },
+  {
+   "sound": "wind/gale",
+   "dur": 10,
+   "pitch": -3,
+   "lowpass": 700,
+   "highpass": 120,
+   "gain": -8
+  }
+ ]
+}

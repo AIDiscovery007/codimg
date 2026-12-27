@@ -1,0 +1,37 @@
+{
+ "name": "snow_brush",
+ "says": "a gloved hand brushing loose powder snow",
+ "dur": 10,
+ "space": "dry",
+ "kind": "ambience",
+ "layers": [
+  {
+   "sound": "step/powder",
+   "scatter": {
+    "rate": 95,
+    "dur": 10,
+    "pitch": 3,
+    "gain": 9,
+    "grain": 0.09,
+    "pan": 0.2
+   },
+   "highpass": 420,
+   "lowpass": 9000,
+   "gain": 0
+  },
+  {
+   "sound": "broom/sweep",
+   "scatter": {
+    "rate": 14,
+    "dur": 10,
+    "pitch": 3,
+    "gain": 8,
+    "grain": 0.22,
+    "pan": 0.2
+   },
+   "highpass": 900,
+   "lowpass": 8000,
+   "gain": -9
+  }
+ ]
+}

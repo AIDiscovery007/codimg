@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN" data-ready="0">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>{{title}}</title>
+    <style>
+      html,body{margin:0;height:100%;overflow:hidden;background:{{bg}};touch-action:none;overscroll-behavior:none}
+      #stage{position:fixed;inset:0}
+      #bar{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:12px;background:rgba(14,16,20,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font:500 13px/1 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;opacity:0;transition:opacity .25s}
+      body.on #bar,#bar:focus-within,#bar:hover{opacity:1}
+      #bar button{all:unset;box-sizing:border-box;min-height:36px;padding:0 13px;display:grid;place-items:center;border-radius:9px;color:#e9edf2;cursor:pointer;white-space:nowrap}
+      #bar [hidden]{display:none}
+      #bar button:hover{background:rgba(255,255,255,.12)}
+      #bar :focus-visible{outline:2px solid #8ec5ff;outline-offset:-2px}
+      @media (prefers-reduced-motion:reduce){#bar{transition:none}}
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="bar">
+      <button id="play">定格原图</button>
+      <button id="light">关掉光影</button>
+      <button id="grain">关掉颗粒</button>
+      <button id="save">导出 PNG</button>
+    </div>
+    <!-- 画面数据：每块的曲线控制点 + 颜色，deflate 压缩后的文本，不是位图 -->
+    <script id="codimg-art" type="text/plain">
+      {{data}}
+    </script>
+    <!-- 每块属于第几层 + 各层参数 -->
+    <script id="codimg-layers" type="text/plain">
+      {{layers}}
+    </script>
+    <script id="codimg-spec" type="application/json">
+      {{spec}}
+    </script>
+    <script>
+{{player}}
+    </script>
+    <script>
+{{scene}}
+    </script>
+    <script>
+      (async () => {
+        const $ = (id) => document.getElementById(id);
+        const text = (id) => $(id).textContent.trim();
+        const query = new URLSearchParams(location.search);
+        const spec = JSON.parse(text('codimg-spec'));
+        const freeze = query.get('freeze');
+        const scene = await codimgScene($('stage'), {
+          art: text('codimg-art'),
+          layers: text('codimg-layers'),
+          spec,
+          still: query.has('still'),
+          lights: query.get('look') !== '0',
+          grain: query.get('grain') !== '0',
+          paused: freeze !== null,
+          fade: false,
+          alt: document.title,
+        });
+        const { state } = scene;
+        const label = () => {
+          $('play').textContent = state.still ? '动起来' : '定格原图';
+          $('light').textContent = state.lights ? '关掉光影' : '打开光影';
+          $('grain').textContent = state.grain ? '关掉颗粒' : '打开颗粒';
+        };
+        label();
+        $('play').onclick = () => {
+          scene.set({ still: !state.still });
+          label();
+        };
+        $('light').onclick = () => {
+          scene.set({ lights: !state.lights });
+          label();
+        };
+        $('grain').onclick = () => {
+          scene.set({ grain: !state.grain });
+          label();
+        };
+        if (!spec.look) $('light').hidden = true;
+        if (!scene.grain) $('grain').hidden = true;
+        $('save').onclick = () =>
+          scene.canvas.toBlob((b) => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(b);
+            a.download = document.title + '.png';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+          });
+        let hide;
+        const wake = () => {
+          document.body.classList.add('on');
+          clearTimeout(hide);
+          hide = setTimeout(() => document.body.classList.remove('on'), 2200);
+        };
+        for (const t of ['pointermove', 'pointerdown', 'keydown']) addEventListener(t, wake);
+        if (query.get('ui') === '0') $('bar').remove();
+        // ?freeze=x,y[,秒]：镜头停在指定位置只画一帧（0,0 = 原图视角）；&look=1 或 0 单独指定光影开不开；&map 只标出每个像素是第几层
+        if (freeze !== null) {
+          const [x = 0, y = 0, t = 0] = freeze.split(',').map(Number);
+          scene.show({ x, y, t, map: query.has('map'), ...(query.has('look') ? { look: +query.get('look') } : {}) });
+        } else if (!state.still) wake();
+        document.documentElement.dataset.ready = '1';
+      })();
+    </script>
+  </body>
+</html>
