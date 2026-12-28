@@ -1,4 +1,5 @@
 /* 开卡。整场戏只有几个数：走到哪一步 mode、这一步走了多久 since、撕到哪 tear、翻到第几张 top、谁在前面 held。
+   包上盖着封面（盲盒，默认）：一打开就是没拆的包，从包、台面到卡背，没有一处取自里面的画；包上印着画（cover 写了 "画"）：一打开是第一张画，它自己裹成包。
    每张卡是一组弹簧（位置、远近、三个角度、明暗），每一步只给它们定目标，所以半路换目标、连点、改窗口都接得上。
    画多了分成几包：P 是手上这包，cards、N、L 是它的卡、张数、摆放；别的包躺在拆包台上，拿起哪包就换成哪包。
    一帧：垫子 → 台上的包和看过的卡 → 手上的包和卡，都画到离屏图上，亮处柔化后加回来。
@@ -11,9 +12,11 @@ codimgStage(async (kit) => {
   const foil = packFoil(kit, { D });
   const wrap = packWrap(kit, { D, seed: spec.seed });
   const mat = packMat(kit, { D, shade: foil.shadow });
+  const cover = packCover(kit);
   const hear = packVoice(kit);
   const M = spec.packs.length;
   const many = kit.pics.length > 1;
+  const blind = !!spec.packs[0].cover && !kit.still; // 盲盒：看不出里面是什么
   const live = kit.calm ? 0 : 1; // 用户要求减少动画：不自己晃，不甩
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const page = rgb(kit.pics[0].bg);
@@ -92,7 +95,7 @@ void main(){float r=length(q),a=exp(-r*r*5.)*(1.-smoothstep(.6,1.,r));a+=uRay*ex
     `in vec2 v;out vec4 o;uniform sampler2D uScene,uBloom;uniform float uAmt;
 void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=texture(uBloom,u).rgb*uAmt;o=vec4(c,1.);}`,
   );
-  const scene = kit.target(2, 2);
+  const scene = kit.target(2, 2, { depth: true });
   const lit = kit.target(2, 2);
 
   /* ── 包和卡 ── */
@@ -104,8 +107,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     const n = p.cards.length;
     const cards = p.cards.map((o, i) => ({ ...o, i, star: i === n - 1, C: null, v: {}, d: {}, side: dice() < 0.5 ? -1 : 1, jx: nudge(), jr: nudge(), quick: 0.92 + dice() * 0.22 }));
     const lead = cards[n - 1].pic;
-    const name = p.name || (M > 1 ? kit.t('nth', k + 1) : kit.pics[lead].name || document.title);
-    return { k, a: p.a, n, name, cards, lead, L: {}, art: null, crop: [0, 0, 1, 1], ink: null, lum: 0.4, open: false, t: 9, from: null, hot: zero(), off: zero(), jr: nudge(), jx: nudge(), X: 0, Y: 0, s: 1 };
+    const name = p.name || (M > 1 ? kit.t('nth', k + 1) : p.cover ? '' : kit.pics[lead].name || document.title);
+    return { k, a: p.a, n, name, cards, lead, cover: p.cover, L: {}, art: null, coat: null, crop: [0, 0, 1, 1], ink: null, lum: p.cover?.lum ?? 0.4, open: false, t: 9, from: null, hot: zero(), off: zero(), jr: nudge(), jx: nudge(), X: 0, Y: 0, s: 1 };
   });
   let P = packs[0]; // 手上这包
   let { cards, n: N, L } = P;
@@ -114,8 +117,11 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     P = p;
     ({ cards, n: N, L } = p);
   };
-  for (const p of packs)
-    p.ink = wrap.ink({ name: p.name, count: p.n, label: kit.t('packed', p.name, p.n), rows: spec.ranks.map(([code, kinds]) => [code, kit.t('rank' + code), kinds.map((k) => kit.t(k)).join(' · ')]), foot: kit.t('foot') });
+  for (const p of packs) {
+    p.logo = p.cover?.logo && cover.emblem(p.cover.logo);
+    const rows = spec.ranks.map(([code, kinds]) => [code, kit.t('rank' + code), kinds.map((k) => kit.t(k)).join(' · ')]);
+    p.ink = wrap.ink({ name: p.cover ? spec.packs[p.k].name : p.name, mark: p.logo || cover.OWN.word, count: p.n, label: kit.t('packed', p.name, p.n), rows, foot: p.cover ? '' : kit.t('foot'), pen: p.cover && (PACK_COVER[p.cover.kind].pen || p.cover.ink[4]) });
+  }
 
   /* ── 摆放：一切尺寸跟着原画在窗口里的位置走，所以窗口什么形状都对 ── */
   const measure = () => {
@@ -250,14 +256,36 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     t.drop();
     return Object.assign(T, { drop: () => T.t.drop() });
   };
-  /** 第一张画，正好是屏幕上的大小 */
-  const sheet = async () => solid(await kit.first(), 0);
-  let art = await sheet();
-  packs[0].art = art;
+  /** 第一张画，正好是屏幕上的大小。盲盒里它最后才露面：排在卡的后面画，也不先摆到网页上 */
+  let art = null;
+  let sized = 0;
+  const original = async () => {
+    const id = ++sized;
+    const k = kit.view.k;
+    const fresh = solid(await (blind ? lend(0, () => kit.sheet(0, k)) : kit.first()), 0);
+    if (id !== sized) return fresh.drop();
+    art?.drop();
+    packs[0].art = art = fresh;
+    const c = packs[0].cards[packs[0].n - 1];
+    if (c.home) c.home = homely(c);
+    if (k !== kit.view.k) return original(); // 画的时候窗口变了
+  };
+  /** 盖着封面的包，照手上那么大印好封面；窗口变得不多就不重印 */
+  const dressUp = async () => {
+    for (const p of packs) {
+      const px = Math.min(p.L.u * kit.H * 1.15, kit.low ? 560 : 1000);
+      if (!p.cover || (p.coat && Math.abs(Math.log(px / p.coat.px)) < 0.3)) continue;
+      const old = p.coat;
+      p.coat = await cover.make(p.cover, { B: [(p.L.pack * p.a) / 2 / p.L.u, p.L.pack / 2 / p.L.u], px, logo: p.logo });
+      old?.drop();
+    }
+  };
+  await (blind ? dressUp() : original());
+  if (!blind) await dressUp();
   const faces = kit.pics.map(() => null);
   let deep = [0.05, 0.07, 0.12];
-  const tone = { cloth: [0.09, 0.1, 0.13], glow: [1, 0.95, 0.85] };
-  let glare = 0.4; // 眼前的东西本身有多亮：亮的泛光少加，不然白卡糊成一团光
+  const tone = { cloth: packs[0].cover?.cloth || [0.09, 0.1, 0.13], glow: [1, 0.95, 0.85] };
+  let glare = packs[0].lum; // 眼前的东西本身有多亮：亮的泛光少加，不然白卡糊成一团光
   const fail = (e) => {
     console.error(e);
     kit.say(e.message || String(e));
@@ -277,15 +305,32 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     try {
       return await job();
     } finally {
-      if (!--lent[i] && i && kit.pics.length > 2) kit.shut(i);
+      if (!--lent[i] && (i || blind) && kit.pics.length > 2) kit.shut(i);
     }
   };
-  /** 印第 i 张画的卡面，px 是最宽显示成多少像素；印好了，用它的卡都换上 */
+  let warm = false;
+  /** 趁人还在看包，把等会儿要用的都彩排一遍：先是撕开时露面的，再是一种种卡面，照翻的先后。编过一次浏览器就记住了，只有头一回打开慢 */
+  const warmup = async (F) => {
+    const covers = new Map(packs.filter((p) => p.coat).map((p) => [p.coat.kind, p]));
+    for (const p of covers.values()) await wrap.ready(outfit(p, packAt(p)));
+    const kinds = new Map(packs.flatMap((p) => p.cards.map((c) => [c.kind, foil.card(F, { kind: c.kind, tier: c.tier, a: frame(p, c) })])));
+    await foil.rehearse([...kinds.values()]);
+  };
+  const inked = new Set(); // 正在印的是哪几张画
+  /** 印第 i 张画的卡面，px 是最宽显示成多少像素。先画好底稿，返回后半截怎么印：前一张刻纹路的时候，后一张可以先画起来 */
   const press = async (i, px) => {
-    const F = await lend(i, () => foil.face(i, { px: Math.round(px), focus: spec.focus[i] || undefined }));
+    inked.add(i);
+    const etch = await lend(i, () => foil.face(i, { px: Math.round(px), focus: spec.focus[i] || undefined }));
+    return async () => {
+      await finish(i, await etch());
+      inked.delete(i);
+    };
+  };
+  /** 印好了：用它的卡都换上 */
+  const finish = async (i, F) => {
     F.art = solid(F.art, i, 'mip');
     faces[i] = F;
-    if (!i) {
+    if (!i && !blind) {
       deep = foil.cover(F) || deep;
       for (const p of packs) for (const c of p.cards) c.blank = foil.card(F, { kind: c.kind, tier: c.tier, a: frame(p, c) }); // 还没印好的卡先顶着：反正只看得见背面
     }
@@ -296,17 +341,20 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
           c.crop = cropOf(c.way, F.w / F.h / frame(p, c), F.focus);
           fresh.set(c, foil.card(F, { kind: c.kind, tier: c.tier, a: frame(p, c), crop: c.crop }));
         }
-    // 彩排过才算印好。第一张画印好时，别的画的卡也先拿它顶着排一遍：趁人还在看原画，要用的就都备齐了
-    await foil.rehearse(i ? [...fresh.values()] : packs.flatMap((p) => p.cards.map((c) => fresh.get(c) || c.blank)));
+    // 彩排过才算印好。头一张印好时，别的工艺也先拿它顶着排一遍：趁人还在看原画、看包，要用的就都备齐了
+    const kinds = new Map(warm ? [] : packs.flatMap((p) => p.cards.map((c) => [c.kind, foil.card(F, { kind: c.kind, tier: c.tier, a: frame(p, c) })])));
+    for (const C of fresh.values()) kinds.delete(C.kind);
+    warm = true;
+    await foil.rehearse([...fresh.values(), ...kinds.values()]);
     for (const [c, C] of fresh) c.C = C;
   };
   /** 这包里第 i 张画的卡最大会显示成多少像素宽；张数多、手机上省一点 */
   const wideOf = (p, i) => Math.max(...p.cards.filter((c) => c.pic === i).map((c) => (c.h * c.a * c.fit) / (1 - NEAR / D))) * kit.H * (p.n > 8 ? 0.72 : kit.low || p.n > 5 ? 0.85 : 1);
   const mine = () => (mode === 'pic' || mode === 'puff' || mode === 'table' ? (mode === 'table' && packs.find((p) => !p.open && p.hot.v > 0.3)) || packs.find((p) => !p.open) || P : P);
-  /** 接着该印什么：第一张画 → 每包的包装 → 手上这包（还没拿就是第一包）照翻的顺序一张张来。没有了就是 null */
+  /** 接着该印什么：第一张画（它定卡背和垫子；盲盒不用）→ 每包的包装 → 手上这包（还没拿就是第一包）照翻的顺序一张张来 → 最后要变回的原画。没有了就是 null */
   const todo = () => {
-    if (!faces[0]) return () => press(0, wideOf(packs[0], 0));
-    const bare = packs.find((p) => !p.art);
+    if (!blind && !faces[0]) return inked.has(0) ? null : () => press(0, wideOf(packs[0], 0));
+    const bare = packs.find((p) => !p.art && !p.coat);
     if (bare)
       return () =>
         lend(bare.lead, async () => {
@@ -318,25 +366,42 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
           bare.art = solid(await kit.sheet(bare.lead, k, { filter: 'mip' }), bare.lead, 'mip');
         });
     const p = mine();
+    const c = p.cards.find((c) => !c.C && !inked.has(c.pic));
+    if (c) return () => press(c.pic, wideOf(p, c.pic));
+    if (!art) return original;
     // 手上这包都印好了，接着印下一包的头几张：拿起来就能翻，边翻边印后面的
     const next = mode !== 'pic' && packs.find((q) => !q.open && q !== p);
-    const [q, c] = [[p, p.cards], [next, (next?.cards || []).slice(0, 3)]].map(([q, list]) => [q, list.find((c) => !c.C)]).find(([, c]) => c) || [];
-    return c ? () => press(c.pic, wideOf(q, c.pic)) : null;
+    const d = next && next.cards.slice(0, 3).find((c) => !c.C && !inked.has(c.pic));
+    return d ? () => press(d.pic, wideOf(next, d.pic)) : null;
   };
-  let printing = null; // 正在印的这一步
+  let printing = null; // 正在等的这一步
   let printer = null; // 这一轮，印完就空
   let broken = false;
-  const print = () =>
-    (printer ||= (async () => {
-      printed ||= packs[0].L.card * kit.H;
-      try {
-        for (let job; (job = todo()); ) await (printing = job());
-      } catch (e) {
-        broken = true;
-        fail(e);
+  const round = async () => {
+    const wait = (p) => (printing = p); // 每次等，都让 waiting 看得见在等谁
+    printed ||= packs[0].L.card * kit.H;
+    inked.clear();
+    if (blind) {
+      await wait(new Promise((ok) => setTimeout(ok))); // 让包先露面
+      const rose = cover.back();
+      foil.cover(rose);
+      for (const p of packs) for (const c of p.cards) c.blank ||= foil.card(rose, { kind: c.kind, tier: c.tier, a: frame(p, c) }); // 还没印好的卡先顶着：反正只看得见背面
+      if (!warm) (warm = true), warmup(foil.dummy(rose)).catch(fail);
+    }
+    try {
+      // 两张叠着印：这一张画底稿，上一张刻纹路
+      for (let rest = null, job; (job = todo()) || rest; ) {
+        const more = job && (await wait(job()));
+        await wait(rest);
+        rest = more ? more() : null;
+        rest?.catch(() => {}); // 出了错，等它的时候再说
       }
-      printer = null;
-    })());
+    } catch (e) {
+      broken = true;
+      fail(e);
+    }
+  };
+  const print = () => (printer ||= round().finally(() => (printer = null)));
   /** 窗口变了很多，原来印的卡太糊或太费：停在原画上的时候重印 */
   const reprint = () => {
     const q = (packs[0].L.card * kit.H) / printed;
@@ -344,8 +409,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     printed = 0;
     faces.forEach((F, i) => F && (F.drop(), (faces[i] = null)));
     for (const p of packs) {
-      if (p.k) p.art?.drop(), (p.art = null);
-      for (const c of p.cards) c.C = c.blank = null;
+      if (p.k && !p.coat) p.art?.drop(), (p.art = null);
+      for (const c of p.cards) c.C = blind ? null : (c.blank = null);
     }
     print();
   };
@@ -415,6 +480,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   let sandy = 0;
   let cheered = false;
   let dark = false;
+  let shut = false; // 盲盒刚打开，还没人动过
+  let late = false; // 该收回画里了，原画还没画好
   let husk = null; // 扔在垫子上的空包
   let roll = kit.rng(spec.seed + 5);
   const bits = []; // 撕下来的箔屑
@@ -425,15 +492,16 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   const hand = { x: 0, y: 0 };
   const cam = { z: 1, x: 0, y: 0, still: 0 };
   const goal = { z: 1, x: 0, y: 0 };
+  const dusk = zero(); // 摊在垫子上的卡一起有多亮
   const told = {};
   const move = {}; // 上一次指针在哪（画布像素）
   let pack = null;
   if (!kit.still) {
-    match().catch(fail);
+    if (!blind) match().catch(fail);
     foil.ready([...new Set(packs.flatMap((p) => p.cards.map((c) => c.kind)))]).catch(fail);
     print();
   }
-  const ready = () => !!faces[0];
+  const ready = () => (blind ? !!art : !!faces[0]);
   const done = () => packs.every((p) => p.open);
   /** 眼前翻开的那张 */
   const front = () => (mode === 'deck' || mode === 'star' || mode === 'show') && cards[held]?.seen && cards[held];
@@ -500,6 +568,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       pitch: 0.045 * Math.sin(clock * 1.15) * on * live + lean.y.v,
       roll: lean.r.v,
       wrap: puff ? ease((since - 0.2) / 0.95) : 1,
+      seal: puff ? ease((since - 0.3) / 1.1) : 1,
       open: 0,
       light: 0,
       gone: 0,
@@ -541,7 +610,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     to.R = turn(to.yaw, to.pitch, to.roll);
     return to;
   };
-  const dress = (p, q, more) => wrap.set({ art: p.art, crop: p.crop, ink: p.ink, cards: p.n, flip: p.k % 2 === 1, x: q.x, y: q.y, z: q.z, R: q.R, w: q.w, h: q.h, wrap: q.wrap ?? 1, glow: tone.glow, ...more });
+  const outfit = (p, q, more) => ({ art: p.art, cover: p.coat, seal: q.seal ?? 1, time: clock, crop: p.crop, ink: p.ink, cards: p.n, flip: p.k % 2 === 1, x: q.x, y: q.y, z: q.z, R: q.R, w: q.w, h: q.h, wrap: q.wrap ?? 1, glow: tone.glow, ...more });
+  const dress = (...look) => wrap.set(outfit(...look));
   const dressed = () => dress(P, pack, { tear, dir: way || 1, pull: pull.v, gone: pack.gone, open: pack.open, light: pack.light, full: pack.full ?? 1, dim: (pack.dim ?? 1) * (1 - 0.14 * P.lum * (pack.wrap ?? 1)) });
   const lay = () => {
     if (mode !== 'puff' && mode !== 'pack' && mode !== 'rise') return (pack = null);
@@ -562,6 +632,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     way ||= 1;
     spinTo = 0;
     puller = { t: 0, from: tear };
+    shut = false;
     kit.hint('');
   };
   /** 从撕口上崩出来几片箔屑 */
@@ -803,6 +874,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   /** 拿起一包：没拆的拿到手上，拆过的摊开再看一遍 */
   const pick = (p) => {
     if (mode !== 'table' || p.t < 0) return;
+    shut = false;
     away(p);
     if (p.open) {
       take(p);
@@ -857,6 +929,13 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   const homely = (c) => foil.card({ ...c.C.F, art }, { kind: c.kind, tier: c.tier, a: art.w / art.h, crop: c.crop, like: c.C });
   /** 收回画里：星卡铺平，变回原画 */
   const revert = () => {
+    if (!art) {
+      // 盲盒里原画排在最后画，还没好就等一等
+      late = true;
+      if (kit.ui) kit.hint(kit.t('busy'), 2);
+      return void print();
+    }
+    late = false;
     if (mode === 'table') {
       if (!packs[0].open) return;
       take(packs[0]);
@@ -915,7 +994,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     const acting = staged;
     staged = false;
     // 没人碰就自己演，一路演到收回；再等这么久重来。还没人碰过的时候少等一半
-    const wait = kit.acted ? spec.auto : spec.auto * 0.45;
+    const wait = kit.acted || blind ? spec.auto : spec.auto * 0.45; // 盲盒留给人自己拆，不早等
     const idle = !!spec.auto && !acting && !!live && !at.down && kit.idle > wait;
     // 画里的环境声：装进包里就听不见了，翻开哪张，隐约听见哪张里的
     front() ? kit.sound.scene(0.45, front().pic) : kit.sound.scene(1 - stage);
@@ -925,6 +1004,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       if (want ? ready() : !acting && kit.due(wait)) begin();
       return;
     }
+    /** 该自己往下演了：盲盒刚打开、没人动过，和停在原画上一样算；别的时候，这一步停了 rest 秒 */
+    const due = (rest) => (shut ? !acting && kit.due(wait, 2.4) : idle && since > rest);
     clock += dt;
     since += dt * rate;
     const [wx, wy] = where();
@@ -942,7 +1023,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     const over1 = mode === 'table' && (seen || acting) ? pointing() : null;
     for (const p of packs) {
       if (p.t < 0 && p.t + dt * rate >= 0) {
-        if (!p.art) p.t = -dt * rate - 1e-3; // 包装还没印好，等等它
+        if (!p.art && !p.coat) p.t = -dt * rate - 1e-3; // 包装还没印好，等等它
         else {
           p.t = 0;
           const near = mat.under(0, -0.5)[1] - 0.75 * p.L.pack * p.s;
@@ -973,7 +1054,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     } else if (mode === 'table') {
       const landed = packs.every((p) => p.t > 0.6);
       if (landed && since > 0.5 && !done()) tip('choose', 7);
-      if (landed && idle && since > (done() ? 3 : 1.6)) advance();
+      if (landed && due(done() ? 3 : 1.6)) advance();
     } else if (mode === 'stow') {
       if (rung < 1 && since >= 0.5) (rung = 1), hear.putdown({ pan: pan(P.x0) });
       if (since >= 0.95) {
@@ -1031,7 +1112,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         kit.hint('');
         hear.pop({ pan: way * 0.4 });
         main();
-      } else if (idle && since > 1.4 && !grip && !twist) rip();
+      } else if (!grip && !twist && !puller && due(1.4)) rip();
+      if (shut && since > 0.9) tip('pull', 7);
     }
     lay();
     if (mode === 'rise') {
@@ -1071,6 +1153,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       if (star.seen && star.ran > 2.25 && (N > 1 || idle)) together();
     }
     if (mode === 'show' && idle && since > 4 && cam.z === 1 && !leaving) advance();
+    if (late && art) revert();
     if (trade) {
       trade.t += dt;
       if (trade.t >= 0.15) turnover();
@@ -1090,6 +1173,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     glare += (bright - glare) * (1 - Math.exp(-dt * 4));
 
     let sands = 0;
+    spring(dusk, mode === 'star' ? 0.42 : 0.82 * spot, 8.5, 0.86, dt);
     for (const c of cards) {
       c.age += dt * rate * c.pace;
       c.flash *= Math.exp(-dt * (c.star ? 3.4 : 5));
@@ -1098,7 +1182,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         // 流沙往哪沉：垫子朝哪边是下，卡歪过去哪边就低
         const [R, w] = [turn(c.v.yaw, c.v.pitch, c.v.roll), [0, -Math.sin(mat.tilt), -Math.cos(mat.tilt)]];
         const dot = (i) => R[i] * w[0] + R[i + 1] * w[1] + R[i + 2] * w[2];
-        if (c.C && mode !== 'table') sands = Math.max(sands, foil.step(c.C, dt, [1.6 * dot(0), 1.6 * dot(3)]) || 0);
+        c.flow = c.C && mode !== 'table' && !c.flat ? foil.step(c.C, dt, [1.6 * dot(0), 1.6 * dot(3)]) || 0 : 0;
+        sands = Math.max(sands, c.flow);
       }
       if (mode === 'rise' && c.role === 'in' && since >= 0.88 + 0.03 * c.i) c.role = 'pile'; // 一张张离开包，落到正中磕齐
       if (c.role === 'in') {
@@ -1116,6 +1201,10 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         continue;
       }
       chase(c, to, dt);
+      // 摊在垫子上停稳了：钉住，明暗跟着大家一起变，几张就能并成一层画（见 flatten）
+      const calm = (k) => k === 'dim' || (Math.abs(c.v[k] - to[k]) < 3e-4 && Math.abs(c.d[k]) < 3e-3);
+      c.flat = c.role === 'laid' && c.down && !(c.flow > 0.004) && KEYS.every(calm) && (c.flat || Math.abs(c.v.dim - dusk.v) < 0.004);
+      if (c.flat) put(c, { ...to, dim: dusk.v });
       if (c.role === 'held' && !c.seen && Math.abs(c.v.yaw) < Math.PI / 2 && c.hand == null) reveal(c);
       if (c.role === 'laid' && !c.down && mat.height(c.v.y * (1 - c.v.z / D), c.v.z) < 0.05) (c.down = true), hear.lay({ pan: pan(c.v.x) });
     }
@@ -1188,6 +1277,36 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   };
 
   /* ── 画 ── */
+  let heap = []; // 这一帧要画的，从下往上一样一层
+  /** 往上添一层。solid：只写远近的那一遍怎么画，不透明的东西才给 */
+  const layer = (draw, solid) => heap.push({ draw, solid });
+  /** 一层层画出来。先把不透明的那几样的里面写进深度，远近就是排第几层；再从下往上画，被上面盖住的像素，显卡不等算颜色就丢了 */
+  const flush = () => {
+    const list = heap;
+    heap = [];
+    const pass = (key) =>
+      list.forEach((l, i) => {
+        if (!l[key]) return;
+        const at = 1 - (i + 1) / (list.length + 1);
+        gl.depthRange(at, at);
+        l[key]();
+      });
+    scene.bind();
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.colorMask(false, false, false, false);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+    pass('solid');
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(false);
+    pass('draw');
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthRange(0, 1);
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+  };
   const view2 = () => [(2 * kit.H) / kit.W, 2];
   const glow = (p, size, col, ray = 0) => GLOW.set({ uC: p, uSize: size, uView: view2(), uD: D, uCol: col, uRay: ray }) && gl.drawArrays(gl.TRIANGLES, 0, 6);
   const burst = (c) => c.flash * clamp(c.ran / 0.07); // 亮相那一下现在多亮：跟着卡面转过来亮起，不是啪地一闪
@@ -1200,7 +1319,10 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     const near = c.role === 'laid' ? 1 : cam.z * (1 + push.v * (1 - u));
     return { x: ((m('x') - L.cx) * near + L.cx + cam.x) * k, y: ((m('y') - L.cy) * near + L.cy + cam.y) * k, z: m('z'), h: m('h') * near, R: turn(m('yaw'), m('pitch'), m('roll')), bend: (live * (1 - u) * clamp(c.d.yaw / 13, -1, 1) * 0.21) / (c.h * c.a) };
   };
-  const card = (c) => {
+  /** 这包的卡背是什么底色 */
+  const under = (p) => p.cover?.deep || deep;
+  /** 一张卡从下到上：影子、光晕、卡、星芒 */
+  const card = (c, dim = c.v.dim) => {
     const C = (mode === 'back' && c.home) || c.fine?.C || c.C || c.blank;
     if (!C) return;
     const home = mode === 'back' && c.star;
@@ -1216,15 +1338,70 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     if (alpha <= 0) return;
     const hue = PACK_TIER[c.tier].hue;
     // 挨着它后面那张卡的一小圈影子
-    if (mat.height(place.y, place.z) > 0.08) foil.shadow(C, place, { alpha: 0.42 * alpha * e * stage, blur: 0.02 + 0.05 * clamp(c.v.z + 0.6), dx: 0.012, dy: -0.024 });
-    if (hot && burst(c) > 0.02) glow([place.x, place.y, place.z - 0.02], [c.h * 1.5, c.h * 1.5], [...tone.glow.map((x, k) => mix(x, hue[k], c.star ? 0.3 : 0.75)), burst(c) * 0.3]);
-    foil.draw(C, place, { foil: e, edge: home ? 1 - ease((since - 0.45) / 0.85) : 1, run, tell, flash: burst(c) * (c.star ? 0.24 : 0.3), dim: c.v.dim, alpha, deep });
-    if (hot && c.seen && long && c.ran < long) foil.glints(C, place, { run: c.ran / long, t: c.ran, amount: c.star ? 1 : { SR: 0.3, SSR: 0.55, UR: 0.8, SP: 0.9 }[c.tier] || 0 });
+    if (mat.height(place.y, place.z) > 0.08) layer(() => foil.shadow(C, place, { alpha: 0.42 * alpha * e * stage, blur: 0.02 + 0.05 * clamp(c.v.z + 0.6), dx: 0.012, dy: -0.024 }));
+    if (hot && burst(c) > 0.02) layer(() => glow([place.x, place.y, place.z - 0.02], [c.h * 1.5, c.h * 1.5], [...tone.glow.map((x, k) => mix(x, hue[k], c.star ? 0.3 : 0.75)), burst(c) * 0.3]));
+    panel(C, place, { foil: e, edge: home ? 1 - ease((since - 0.45) / 0.85) : 1, run, tell, flash: burst(c) * (c.star ? 0.24 : 0.3), dim, alpha, deep: under(P) });
+    if (hot && c.seen && long && c.ran < long) layer(() => foil.glints(C, place, { run: c.ran / long, t: c.ran, amount: c.star ? 1 : { SR: 0.3, SSR: 0.55, UR: 0.8, SP: 0.9 }[c.tier] || 0 }));
+  };
+  /** 一张卡添两层：侧面，朝着人的那一面 */
+  const panel = (C, place, look) => {
+    layer(() => foil.draw(C, place, { ...look, only: 'side' }));
+    layer(() => foil.draw(C, place, { ...look, only: 'face' }), !(look.alpha < 1) && (() => foil.solid(C, place, look)));
   };
   /** 卡落在垫子上的影子 */
   const ground = (c) => {
     const [p, home] = [placeOf(c), mode === 'back'];
-    mat.cast(c.a, p, 0.62 * stage * (home ? 1 - ease(since / (c.star ? 1.1 : 0.6)) : 1), 0.008);
+    layer(() => mat.cast(c.a, p, 0.62 * stage * (home ? 1 - ease(since / (c.star ? 1.1 : 0.6)) : 1), 0.008));
+  };
+  /* 摊在垫子上、停稳了的卡：画一次存成一层，以后每帧只贴上去。灯一直在变，所以存最亮时的样子，贴的时候再乘明暗 */
+  const MURAL = kit.prog(
+    `uniform vec4 uAt;void main(){gl_Position=vec4(mix(uAt.xy,uAt.zw,vec2(gl_VertexID&1,gl_VertexID>>1)),0.,1.);}`,
+    `out vec4 o;uniform sampler2D uArt;uniform ivec2 uOff;uniform float uDim;void main(){vec4 c=texelFetch(uArt,ivec2(gl_FragCoord.xy)-uOff,0);if(c.a<=0.)discard;o=vec4(c.rgb*uDim,c.a);}`,
+  );
+  const mural = { T: null, key: [], x: 0, y: 0 };
+  /** low 是垫子上的卡，从下往上。停稳的并成一层添上，返回还得一张张画的 */
+  const flatten = (low) => {
+    const n = low.findIndex((c) => !c.flat || c.flash > 0.01);
+    const list = cam.x || cam.y ? [] : n < 0 ? low : low.slice(0, n);
+    if (!low.length && mural.T) mural.T.drop(), Object.assign(mural, { T: null, key: [] });
+    if (!list.length) return low;
+    const key = [scene.w, scene.h, stage, ...list.flatMap((c) => [c.C, c.v.x, c.v.y, c.v.h])];
+    if (key.length !== mural.key.length || key.some((v, i) => v !== mural.key[i])) {
+      // 只存这几张占着的那一块
+      let [x0, y0, x1, y1] = [scene.w, scene.h, 0, 0];
+      for (const c of list) {
+        const { x, y, z, h, R } = placeOf(c);
+        const [w, t] = [(h * (c.a + c.rim)) / 2 + 0.04, (h * (1 + c.rim)) / 2 + 0.04]; // 影子比卡大一圈
+        for (const [i, j] of [[-w, -t], [w, -t], [-w, t], [w, t]]) {
+          const [X, Y] = flat([x + R[0] * i + R[3] * j, y + R[1] * i + R[4] * j, z + R[2] * i + R[5] * j]).map((v, k) => (v * kit.H + [kit.W, kit.H][k] / 2) * (scene.h / kit.H));
+          [x0, y0, x1, y1] = [Math.min(x0, X), Math.min(y0, Y), Math.max(x1, X), Math.max(y1, Y)];
+        }
+      } // prettier-ignore
+      [x0, y0] = [x0, y0].map((v) => Math.max(0, Math.floor(v)));
+      const [w, h] = [Math.max(1, Math.min(scene.w, Math.ceil(x1)) - x0), Math.max(1, Math.min(scene.h, Math.ceil(y1)) - y0)];
+      // 这一帧还没开始画：先画在正式的那张图上，再拷出来。另开一张画，显卡又要重备一遍活，会顿一下
+      const rest = heap;
+      heap = [];
+      for (const c of list) ground(c), card(c, 1);
+      scene.bind();
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      for (const l of heap) l.draw();
+      heap = rest;
+      if (mural.T?.w !== w || mural.T.h !== h) mural.T?.drop(), (mural.T = kit.tex(w, h));
+      gl.bindTexture(gl.TEXTURE_2D, mural.T.tex);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x0, y0, w, h);
+      Object.assign(mural, { key, x: x0, y: y0 });
+    }
+    layer(() => {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(null);
+      const { T, x, y } = mural;
+      MURAL.set({ uArt: T, uOff: [x, y], uDim: dusk.v, uAt: [x / scene.w, y / scene.h, (x + T.w) / scene.w, (y + T.h) / scene.h].map((v) => v * 2 - 1) });
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    });
+    return low.slice(list.length);
   };
   /** 一叠卡：最上面一张画全，底下的只露一圈边 */
   const pile = (p) => {
@@ -1232,19 +1409,25 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     const at = (c) => ({ x: c.v.x * (1 - c.v.z / D), y: c.v.y * (1 - c.v.z / D), z: c.v.z, h: c.v.h, R: turn(c.v.yaw, c.v.pitch, c.v.roll) });
     const alpha = mode === 'back' ? 1 - ease((since - 0.25) / 0.45) : 1;
     if (alpha <= 0) return;
-    mat.cast(last.C.a, { ...at(last), R: at(last).R }, 0.6 * alpha * stage, 0.012);
-    for (const c of p.cards) if (c.C) foil.draw(c.C, at(c), { deep, alpha, dim: c.v.dim, only: c === last ? '' : 'edge' });
+    layer(() => mat.cast(last.C.a, at(last), 0.6 * alpha * stage, 0.012));
+    for (const c of p.cards) {
+      const look = { deep: under(p), alpha, dim: c.v.dim };
+      if (c === last) panel(c.C, at(c), look);
+      else if (c.C) layer(() => foil.draw(c.C, at(c), { ...look, only: 'edge' }));
+    }
   };
   /** 台上的一包，或者拆完的一叠 */
   const tabled = (p) => {
     if (p.t < 0 || p.off.v > 0.97) return;
     if (p.open) return pile(p);
-    if (!p.art) return;
+    if (!p.art && !p.coat) return;
     const q = packAt(p);
-    mat.cast(p.a, q, 0.62 * stage, 0.01);
-    const small = !p.k && faces[0] && q.s < 0.8; // 第一包的画是屏幕大小的，缩小了看要用能缩的那张
-    dress(p, q, { far: q.s < 0.6, dim: 1 - 0.14 * p.lum, ...(small && { art: faces[0].art }) });
-    wrap.whole();
+    layer(() => mat.cast(p.a, q, 0.62 * stage, 0.01));
+    const small = !p.k && !p.coat && faces[0] && q.s < 0.8; // 第一包的画是屏幕大小的，缩小了看要用能缩的那张
+    layer(() => {
+      dress(p, q, { far: q.s < 0.6, dim: 1 - 0.14 * p.lum, ...(small && { art: faces[0].art }) });
+      wrap.whole();
+    });
   };
   const crumbs = (down) => {
     if (!bits.length) return;
@@ -1264,12 +1447,12 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   const depth = (c) => (c.role === 'laid' && c.down ? -5 + 0.01 * fan.indexOf(c.i) : c.role === 'pile' || c.role === 'in' ? -1 - 0.01 * c.i : c.v.z);
   const spread = () => {
     const slots = M > 1 ? packs.map((p) => [p.x0, p.y0, (p.L.pack * p.a + 0.13 * p.L.u) * p.s * 0.5, (p.L.pack + 0.35 * p.L.u) * p.s * 0.5]) : [];
-    mat.spread({ face: faces[0], tone: tone.cloth, thread: tone.glow, slots, signs: packs.flatMap((p) => p.sign || []) });
+    mat.spread({ face: blind ? null : faces[0], tone: tone.cloth, thread: tone.glow, slots, signs: packs.flatMap((p) => p.sign || []) });
   };
   const paint = () => {
     const v = kit.view;
     if (mode === 'pic' && !pose) {
-      if (ready()) spread(); // 趁还没开始先铺好
+      if (blind || ready()) spread(); // 趁还没开始先铺好
       kit.screen();
       gl.disable(gl.BLEND);
       PAGE.full({ uArt: art, uPage: page, uBox: [v.x, v.y, v.w, v.h], uRes: [kit.W, kit.H], uExact: art.w === v.w && art.h === v.h ? 1 : 0 });
@@ -1279,67 +1462,83 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     const flash = pose ? 0 : Math.max(0, ...cards.map(burst)); // 亮相的那一下，垫子和泛光都跟着亮一亮
     const hue = PACK_TIER[(cards[held] || cards[N - 1]).tier].hue;
     spread();
-    scene.size(kit.W * kit.q, kit.H * kit.q).bind();
-    mat.draw({ page, stage: dim, spot: pose ? 0.7 : spot * (1 + 0.25 * flash), far: pose ? 1 : far, glow: hue.map((x) => x * flash * 0.9), at: [L.cx, L.cy] });
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(null);
-    if (pose) for (const c of pose) c.C && foil.draw(c.C, c.at, { deep });
+    scene.size(kit.W * kit.q, kit.H * kit.q);
+    layer(() => {
+      mat.draw({ page, stage: dim, spot: pose ? 0.7 : spot * (1 + 0.25 * flash), far: pose ? 1 : far, glow: hue.map((x) => x * flash * 0.9), at: [L.cx, L.cy] });
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(null);
+    });
+    if (pose) for (const c of pose) c.C && panel(c.C, c.at, { deep });
     else {
       const inhand = mode === 'puff' || mode === 'pack' || mode === 'rise';
       if (M > 1) for (const p of [...packs].sort((a, b) => b.y0 - a.y0 || a.k - b.k)) if (p !== P || (!inhand && !p.open && mode === 'table')) tabled(p);
       if (husk) {
         const [q, e] = [{ ...husk.at }, ease(husk.t / 0.7)];
         Object.assign(q, { x: q.x - 0.9 * e, y: q.y - 0.7 * e, h: husk.p.L.pack * q.s, w: husk.p.L.pack * q.s * husk.p.a, R: turn(q.yaw, q.pitch, q.roll) });
-        mat.cast(husk.p.a, q, 0.5 * stage, 0.012);
-        dress(husk.p, q, { tear: 1, dir: way || 1, gone: 1, full: 0, open: 0.25, dim: FAINT });
-        wrap.back();
-        wrap.front();
+        const { p } = husk;
+        layer(() => {
+          mat.cast(p.a, q, 0.5 * stage, 0.012);
+          dress(p, q, { tear: 1, dir: way || 1, gone: 1, full: 0, open: 0.25, dim: FAINT });
+          wrap.back();
+          wrap.front();
+        });
       }
-      crumbs(true);
+      layer(() => crumbs(true));
       const order = cards.filter((c) => c.set && (c.role !== 'in' || mode === 'rise')).sort((a, b) => depth(a) - depth(b) || b.i - a.i);
       // 压在一叠底下的只看得见边：和上面那张错开了才画全
-      const heap = (c) => {
+      const buried = (c) => {
         const o = cards[c.i - 1];
         return (c.role === 'pile' || c.role === 'in') && c.i > top && o.role !== 'held' && Math.hypot(c.v.x - o.v.x, c.v.y - o.v.y) + Math.abs(c.v.h - o.v.h) < 0.012 * L.h0;
       };
       const draw = (c) => {
-        if (!heap(c)) return card(c);
-        const C = c.C || c.blank;
-        if (C) foil.draw(C, placeOf(c), { deep, dim: c.v.dim, only: 'edge' });
+        if (!buried(c)) return card(c);
+        const [C, place] = [c.C || c.blank, placeOf(c)];
+        if (C) layer(() => foil.draw(C, place, { deep: under(P), dim: c.v.dim, only: 'edge' }));
       };
       if (mode === 'table' && P.open) pile(P);
       else if (!inhand) {
         // 放在垫子上的先画；别的，影子都落在垫子上，所以先画影子
         const [low, high] = [order.filter((c) => c.role === 'laid' && c.down), order.filter((c) => !(c.role === 'laid' && c.down))];
-        for (const c of low) ground(c), card(c);
-        for (const c of high) heap(c) || ground(c);
+        for (const c of flatten(low)) ground(c), card(c);
+        for (const c of high) buried(c) || ground(c);
         high.forEach(draw);
       }
       else if (lay()) {
-        mat.cast(P.a, pack, 0.55 * stage * (1 - (mode === 'puff' ? 1 - ease(since / 0.8) : 0)), 0.01);
-        dressed();
+        layer(() => {
+          mat.cast(P.a, pack, 0.55 * stage * (1 - (mode === 'puff' ? 1 - ease(since / 0.8) : 0)), 0.01);
+          dressed();
+          if (tear > 0) wrap.back();
+          else wrap.whole();
+        });
         if (tear > 0) {
-          wrap.back();
           if (mode === 'rise') order.forEach(draw);
-          wrap.front();
-          wrap.strip();
-        } else wrap.whole();
+          layer(() => {
+            dressed();
+            wrap.front();
+            wrap.strip();
+          });
+        }
         // 封口线上走过一道亮光：从这儿撕
         const g = mode === 'pack' && !tear && !twist && Math.abs(spin.v) < 0.2 && !P.from ? (since % 2.8) / 0.8 : 2;
         if (g < 1) {
-          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           const [x, y, z] = wrap.seam(ease(g));
-          glow([x, y, z + 0.01], [0.085 * L.h0, 0.05 * L.h0], [...tone.glow, 0.55 * Math.sin(Math.PI * g)], 1.6);
+          layer(() => {
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            glow([x, y, z + 0.01], [0.085 * L.h0, 0.05 * L.h0], [...tone.glow, 0.55 * Math.sin(Math.PI * g)], 1.6);
+          });
         }
       }
-      crumbs(false);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindVertexArray(null);
-      DUST.set({ uT: clock, uWide: kit.W / kit.H, uPx: (1 / kit.H) * kit.dpr, uCol: [...tone.glow, 0.13 * dim * spot] });
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, kit.low ? 14 : 26);
+      layer(() => {
+        crumbs(false);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.bindVertexArray(null);
+        DUST.set({ uT: clock, uWide: kit.W / kit.H, uPx: (1 / kit.H) * kit.dpr, uCol: [...tone.glow, 0.13 * dim * spot] });
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, kit.low ? 14 : 26);
+      });
     }
+    flush();
 
     // 泛光：亮处柔化后加回来，量跟着灯走
     const amt = dim * (0.3 + 0.45 * flash) * (1 - 0.75 * glare);
@@ -1357,11 +1556,16 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
 
   const rest = () => {
     reset();
-    [mode, stage, spot, pack] = ['pic', 0, 1, null];
-    if (dark) kit.tone((dark = false) || undefined);
+    [mode, stage, spot, pack, late, shut] = ['pic', 0, 1, null, false, blind];
+    if (blind) {
+      // 一打开就是没拆的包：拿在手上，或者几包都摆在台上
+      [mode, stage, far] = [M > 1 ? 'table' : 'pack', 1, M > 1 ? 0 : 0.7];
+      for (const p of packs) p.t = 9;
+      lay();
+    }
+    if (blind !== dark) kit.tone((dark = blind) ? false : undefined);
     main();
   };
-  let sized = 0;
   const size = async (settled, frozen) => {
     measure();
     if (mode === 'show') lineup([held, ...fan]);
@@ -1378,19 +1582,13 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     }
     if (!settled) return;
     if (mode !== 'show') lineup();
-    const id = ++sized;
-    const fresh = await sheet();
-    if (id !== sized) return fresh.drop();
-    art.drop();
-    packs[0].art = art = fresh;
-    const c = packs[0].cards[packs[0].n - 1];
-    if (c.home) c.home = homely(c);
+    await Promise.all([art && original(), dressUp()]);
   };
 
-  /* ── 演示：开包 →（摆台、挑一包）→ 转过来看厚薄 → 撕 → 一张张翻 → 星卡 → 合影 →（放回去）→ 收回 ── */
-  const T = { open: 0.8, held: 2.4 };
+  /* ── 演示：开包（盲盒一上来就是包）→（摆台、挑一包）→ 转过来看厚薄 → 撕 → 一张张翻 → 星卡 → 合影 →（放回去）→ 收回 ── */
+  const T = { open: 0.8, held: blind ? 1.1 : 2.4 };
   if (M > 1) {
-    T.look = T.held + 0.75 + M * stagger;
+    T.look = blind ? 0.7 : T.held + 0.75 + M * stagger;
     T.pick = T.look + 1.9;
     T.held = T.pick + 0.8;
   }
@@ -1421,7 +1619,11 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     twist = null;
   };
   /** 接着要用的卡、包装还没印好 */
-  const lack = () => !broken && (!faces[0] || ((mode === 'puff' || mode === 'table') && packs.some((p) => !p.art)) || (mode !== 'pic' && !cards[Math.min(top, N - 1)].C));
+  const lack = () =>
+    !broken &&
+    (blind
+      ? mode === 'pic' || mode === 'show' || (mode === 'table' && done()) ? !art : mode !== 'pack' && mode !== 'table' && !cards[Math.min(top, N - 1)].C
+      : !faces[0] || ((mode === 'puff' || mode === 'table') && packs.some((p) => !p.art && !p.coat)) || (mode !== 'pic' && !cards[Math.min(top, N - 1)].C)); // prettier-ignore
   return {
     step,
     paint,
@@ -1431,7 +1633,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     waiting: () =>
       lack() &&
       (async () => {
-        while (lack()) await (print(), printing);
+        while (lack() && (printer || todo())) await (print(), printing);
       })(),
     move(at) {
       const d = [at.px - (move.x ?? at.px), at.py - (move.y ?? at.py)];
@@ -1445,6 +1647,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
           grip.way = way ||= Math.sign(at.px - grip.px);
           grip.from = tear;
           grip.at = way > 0 ? grip.t : 1 - grip.t;
+          shut = false;
           kit.hint('');
         }
         if (grip.way) {
@@ -1562,7 +1765,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         }
         const on = (k, when) => t >= when && cue < k && ((cue = k), true);
         const { w, h } = kit.pics[0];
-        if (on(0, T.open)) {
+        if (!blind && on(0, T.open)) {
           kit.fake(w / 2, h / 2, true);
           kit.fake(w / 2, h / 2, false);
         }

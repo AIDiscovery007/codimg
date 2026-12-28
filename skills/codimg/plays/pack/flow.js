@@ -1,5 +1,5 @@
-/* 看懂一张画，给刻纹和反光用：处处的走向（plays/flow.js）、哪里有丝哪里光滑、光从哪跑到哪、卡背什么颜色。
-   不碰页面，在后台线程里跑（packThink） */
+/* 看懂一张画，给刻纹和反光用：处处的走向（plays/flow.js）、哪里有丝哪里光滑、光从哪跑到哪、明暗和坡度、卡背什么颜色。
+   不碰页面，在后台线程里跑（packThink），算好的直接就是贴图要的数 */
 
 /** 只和颜色相近的邻居平均。tint 是每格的颜色（三个数一格），r 是往四周看多远 */
 function packEven(a, tint, w, h, r) {
@@ -120,27 +120,32 @@ function packReach({ fine: [ux, uy], w, h }, at) {
     (buckets[(d * 4) | 0] ||= []).push(i);
   };
   for (const [x, y] of at) push(Math.min(h - 1, (y * h) | 0) * w + Math.min(w - 1, (x * w) | 0), 0);
+  // 往四周看两格。这一段跑上百万遍，所以写得直白，不拆数组
   const step = [];
-  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.abs(y) && !(x % 2 === 0 && y % 2 === 0)) step.push([x, y, Math.hypot(x, y), Math.cos(2 * Math.atan2(y, x)), Math.sin(2 * Math.atan2(y, x))]);
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.abs(y) && !(x % 2 === 0 && y % 2 === 0)) step.push(x, y, Math.hypot(x, y), Math.cos(2 * Math.atan2(y, x)), Math.sin(2 * Math.atan2(y, x)));
   for (let k = 0; k < buckets.length; k++) {
     const b = buckets[k];
     if (!b) continue;
     for (let n = 0; n < b.length; n++) {
       const i = b[n];
       if (((far[i] * 4) | 0) !== k) continue;
-      const [x, y] = [i % w, (i / w) | 0];
-      for (const [dx, dy, len, c, s] of step) {
-        const [X, Y] = [x + dx, y + dy];
+      const x = i % w;
+      const y = (i / w) | 0;
+      for (let j = 0; j < step.length; j += 5) {
+        const X = x + step[j];
+        const Y = y + step[j + 1];
         if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
-        const along = 0.5 + 0.5 * (c * ux[i] + s * uy[i]); // 1 顺着，0 横着
-        push(Y * w + X, far[i] + len * (1 + 3.5 * (1 - along)));
+        const along = 0.5 + 0.5 * (step[j + 3] * ux[i] + step[j + 4] * uy[i]); // 1 顺着，0 横着
+        push(Y * w + X, far[i] + step[j + 2] * (1 + 3.5 * (1 - along)));
       }
     }
     buckets[k] = null;
   }
-  const order = Uint32Array.from(far.keys()).sort((a, b) => far[a] - far[b]);
+  // 按先后排队，一样的照原来的次序：正的小数，二进制本身就是按大小排的，和第几格拼成一个数，用自带的排法一下就好
+  const order = new Uint32Array(far.buffer);
+  const keys = Float64Array.from(order, (bits, i) => bits * 2 ** 20 + i).sort();
   const rank = new Float32Array(N);
-  order.forEach((i, k) => (rank[i] = k / N));
+  for (let k = 0; k < N; k++) rank[keys[k] % 2 ** 20] = k / N;
   return rank;
 }
 
@@ -169,27 +174,130 @@ function packTone({ px, w, h }) {
   return hue.map((v, c) => [0.05, 0.055, 0.07][c] * (1 - vivid) + ((v * 0.075) / (lum + 0.3) + 0.02) * vivid);
 }
 
-/** 看懂一张画：走向、焦点、光怎么跑。开得了线程就在线程里做 */
+/** 印在卡上的明暗（透明的地方是黑的）：span 最暗、最亮到哪（各去掉 4%）、四边是不是一圈白（logo、线稿这种，黑金要反过来刻），lum 平均多亮；
+    bump 浮雕用的坡度：高度就是明暗，大形、细节各一份，一级级缩好；punch 见下。px 里透明的地方顺手垫上底色 bg */
+function packTones({ px, w, h, bg }) {
+  const tones = new Uint32Array(256);
+  const [bw, bh] = [Math.ceil(w / 2), Math.ceil(h / 2)];
+  const high = new Float32Array(bw * bh);
+  let [pale, ring] = [0, 0];
+  for (let y = 0, n = 0; y < h; y++)
+    for (let x = 0; x < w; x++, n += 4) {
+      const v = ((px[n] * 77 + px[n + 1] * 153 + px[n + 2] * 26) * px[n + 3]) / 65280;
+      tones[v | 0]++;
+      high[(y >> 1) * bw + (x >> 1)] += v / (255 * ((x | 1) < w ? 2 : 1) * ((y | 1) < h ? 2 : 1));
+      if (x < 3 || y < 3 || x >= w - 3 || y >= h - 3) ring++, (pale += v > 215);
+    }
+  const level = (part) => {
+    let [v, left] = [0, w * h * part];
+    while (v < 255 && (left -= tones[v]) > 0) v++;
+    return v / 255;
+  };
+  const span = [level(0.04), level(0.96), pale > ring * 0.6 ? 1 : 0];
+  const lum = tones.reduce((sum, n, v) => sum + n * v, 0) / (w * h * 255);
+  const hills = [codimgBlur(high, bw, bh, Math.max(2, Math.round(Math.max(bw, bh) / 48)), 3), codimgBlur(high, bw, bh, 1, 1)];
+  // 认不认得出画的是什么，靠的是一块块的明暗（碎花纹、整体的深浅不算）。灰蒙蒙的画这一层很浅，彩光一上就盖住了：
+  // 印到箔上时把明暗撑开，撑到平常的画那么多；撑到头还不够的，光收着点。punch：[绕着哪个深浅撑, 撑几倍, 光留几成]
+  const broad = codimgBlur(high, bw, bh, Math.max(2, Math.round(Math.min(bw, bh) / 14)), 2);
+  const form = Math.sqrt(broad.reduce((sum, v, n) => sum + (hills[1][n] - v) ** 2, 0) / broad.length);
+  const gain = Math.max(1, Math.min(0.1 / Math.max(form, 1e-3), 1.8, 0.95 / Math.max(span[1] - span[0], 0.05)));
+  const punch = [lum, gain, Math.max(0.6, Math.min(1, (form * gain) / 0.1))];
+  let a = new Float32Array(bw * bh * 4);
+  for (let y = 0, n = 0; y < bh; y++)
+    for (let x = 0; x < bw; x++, n++) {
+      const l = y * bw + Math.max(0, x - 1);
+      const r = y * bw + Math.min(bw - 1, x + 1);
+      const u = Math.max(0, y - 1) * bw + x;
+      const d = Math.min(bh - 1, y + 1) * bw + x;
+      for (let k = 0; k < 2; k++) {
+        a[n * 4 + k * 2] = hills[k][r] - hills[k][l];
+        a[n * 4 + k * 2 + 1] = hills[k][d] - hills[k][u];
+      }
+    }
+  // 缩小了看要的是抹平了的坡度：自己一级级缩好（小数贴图不一定能让显卡代劳）
+  const bump = [{ w: bw, h: bh, a }];
+  for (let mw = bw, mh = bh; mw > 1 || mh > 1; ) {
+    const nw = Math.max(1, mw >> 1);
+    const nh = Math.max(1, mh >> 1);
+    const b = new Float32Array(nw * nh * 4);
+    for (let y = 0; y < nh; y++)
+      for (let x = 0; x < nw; x++) {
+        const x1 = Math.min(mw - 1, x * 2 + 1);
+        const y1 = Math.min(mh - 1, y * 2 + 1);
+        for (let c = 0; c < 4; c++) b[(y * nw + x) * 4 + c] = (a[(y * 2 * mw + x * 2) * 4 + c] + a[(y * 2 * mw + x1) * 4 + c] + a[(y1 * mw + x * 2) * 4 + c] + a[(y1 * mw + x1) * 4 + c]) / 4;
+      }
+    [a, mw, mh] = [b, nw, nh];
+    bump.push({ w: mw, h: mh, a });
+  }
+  for (let n = 0; n < px.length; n += 4) if (px[n + 3] < 255) for (let k = px[n + 3] / 255, c = 0; c < 3; c++) px[n + c] = px[n + c] * k + bg[c] * (1 - k);
+  return { span, lum, punch, bump };
+}
+
+/** 衬底和背面用的：整张画柔化成一小张 */
+function packSoft({ px, w, h }) {
+  const [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
+  const sum = new Float32Array(sw * sh * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0, n = y * w * 4; x < w; x++, n += 4) {
+      const o = ((y >> 2) * sw + (x >> 2)) * 4;
+      sum[o] += px[n];
+      sum[o + 1] += px[n + 1];
+      sum[o + 2] += px[n + 2];
+      sum[o + 3]++;
+    }
+  const a = new Uint8Array(sw * sh * 4).fill(255);
+  for (let c = 0; c < 3; c++) {
+    const b = codimgBlur(Float32Array.from({ length: sw * sh }, (_, n) => sum[n * 4 + c] / sum[n * 4 + 3]), sw, sh, 2, 2);
+    for (let n = 0; n < sw * sh; n++) a[n * 4 + c] = b[n];
+  }
+  return { w: sw, h: sh, a };
+}
+
+/** 看懂一张画。px 是 w×h 的 RGBA，bg 是页面底色 [r, g, b]，focus 是用户指定的焦点。
+    返回 { focus, silk 有多少丝, deep 卡背底色, span lum punch bump（见 packTones）, soft, flow 和 wide（w×h 的走向，细的刻纹用，大的反光用，z 是有没有丝，w 是光跑到的先后）}。
+    开得了线程就在线程里做，一张画一张画排着队，共用一个线程 */
 const packThink = (() => {
   const all = (m) => {
+    const tones = packTones(m);
+    const soft = packSoft(m);
     const eyes = m.focus ? { at: [m.focus], p: 9 } : codimgEyes(m);
     // 没找到像样的圆东西，就往画中间靠：光别从边角上冒出来
     const k = 0.35 + 0.65 * Math.min(1, Math.max(0, (eyes.p - 0.35) / 0.4));
     const at = eyes.at.map(([x, y]) => [0.5 + (x - 0.5) * k, 0.42 + (y - 0.42) * k]);
     const f = packFlow(m);
-    return { ...f, focus: at[0], reach: packReach(f, at), tone: packTone(m) };
+    const reach = packReach(f, at);
+    const pack = ([x, y], z) => {
+      const d = new Float32Array(f.w * f.h * 4);
+      for (let n = 0; n < f.w * f.h; n++) {
+        d[n * 4] = x[n];
+        d[n * 4 + 1] = y[n];
+        d[n * 4 + 2] = z[n];
+        d[n * 4 + 3] = reach[n];
+      }
+      return d;
+    };
+    return { ...tones, soft, w: f.w, h: f.h, flow: pack(f.fine, f.grain), wide: pack(f.wide, f.sure), silk: f.silk, focus: at[0], deep: packTone(m) };
   };
-  const fns = [codimgBlur, codimgHalf, codimgEdges, codimgSlant, codimgSpread, codimgEyes, packEven, packClose, packFlow, packReach, packTone];
+  const fns = [codimgBlur, codimgHalf, codimgEdges, codimgSlant, codimgSpread, codimgEyes, packEven, packClose, packFlow, packReach, packTone, packTones, packSoft];
+  const asked = new Map(); // 还没答的：第几问 → { m, ok }
+  let [worker, id] = [null, 0];
+  /** 线程开不了，剩下的都在这儿做 */
+  const here = () => {
+    worker = false;
+    for (const [n, { m, ok }] of asked) asked.delete(n), setTimeout(() => ok(all(m)));
+  };
   return (m) =>
     new Promise((ok) => {
-      const here = () => setTimeout(() => ok(all(m)));
+      asked.set(++id, { m, ok });
+      if (worker === false) return here();
       try {
-        const src = fns.map(String).join('\n') + `;const all=${all};onmessage=(e)=>postMessage(all(e.data))`;
-        const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-        const w = new Worker(url);
-        w.onmessage = ({ data }) => (ok(data), w.terminate(), URL.revokeObjectURL(url));
-        w.onerror = here;
-        w.postMessage(m);
+        if (!worker) {
+          const src = fns.map(String).join('\n') + `;const all=${all};onmessage=({data:[id,m]})=>{const r=all(m);postMessage([id,r],[r.flow,r.wide,r.soft.a,...r.bump.map((b)=>b.a)].map((a)=>a.buffer))}`;
+          worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+          worker.onmessage = ({ data: [n, r] }) => (asked.get(n)?.ok(r), asked.delete(n));
+          worker.onerror = here;
+        }
+        worker.postMessage([id, m]);
       } catch {
         here();
       }

@@ -72,7 +72,7 @@ const codimgSound = (kit) => {
     Object.entries(says.clips || {}).map(async ([id, { takes, loop }]) => {
       const list = await Promise.all(
         takes.map(async ([n, loud, long]) => {
-          const raw = Uint8Array.from(atob(document.getElementById('codimg-s' + n).textContent.replace(/\s/g, '')), (c) => c.charCodeAt(0));
+          const raw = Uint8Array.from(atob((await kit.text('s' + n)).replace(/\s/g, '')), (c) => c.charCodeAt(0));
           const A = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
           const buf = await new Promise((ok, no) => new A(1, 44100, 44100).decodeAudioData(raw.buffer, ok, no));
           const top = buf.getChannelData(0).reduce((m, v) => Math.max(m, Math.abs(v)), 1e-4);

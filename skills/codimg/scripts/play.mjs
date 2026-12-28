@@ -356,6 +356,7 @@ async function build(play, files, given, opt) {
       return layers(opt.layers, im, { live: opt.ai });
     },
     render: (i, o) => render(datas[i], { grain: false, ...o }),
+    trace: (file, ...lean) => dataOf(file, lean), // 画之外还要的图（卡包的封面、logo）：一样描成数据
     cache: (key, make) => cache(`${play.id}-${hash(JSON.stringify(key), ...datas, engine())}`, make),
   });
   common = shared(play, said);
@@ -382,16 +383,19 @@ async function build(play, files, given, opt) {
     read(play.id, 'play.js'),
   ].join('\n');
   const text = (id, d) => `    <script id="codimg-${id}" type="text/plain">\n${wrap(d)}\n    </script>`;
+  const [art, blobs, clips] = [datas.map((d, i) => text(i ? `art-${i}` : 'art', d)), Object.entries(done.blobs || {}).map(([k, d]) => text(k, zlib.deflateRawSync(d, { level: 9 }).toString('base64'))), voice.texts.map((b, i) => text('s' + i, b))]; // prettier-ignore
+  const run = `    <script>\n${code.replace(/<\/script/gi, '<\\/script')}\n    </script>`;
+  const about = '    <!-- 画面数据：每块的曲线控制点 + 颜色，deflate 压缩后的文本，不是位图 -->';
   const v = {
     title: esc(title),
     lang: common.lang === 'en' ? 'en' : 'zh-CN',
-    bg: pics[0].bg,
+    bg: done.bg || pics[0].bg, // 一打开不是第一张画的玩法，自己定页面底色
     wait: common.lang === 'en' ? 'Getting ready…' : '正在准备…',
     css: [play.css, done.css].filter(Boolean).join('\n'),
     body: done.body ? done.body.trimEnd() + '\n' : '', // 玩法自己放在最前头的网页内容
     spec: JSON.stringify(spec).replace(/</g, '\\u003c'),
-    data: [...datas.map((d, i) => text(i ? `art-${i}` : 'art', d)), ...Object.entries(done.blobs || {}).map(([k, d]) => text(k, zlib.deflateRawSync(d, { level: 9 }).toString('base64'))), ...voice.texts.map((b, i) => text('s' + i, b))].join('\n'),
-    code: code.replace(/<\/script/gi, '<\\/script'),
+    // 一打开用不着画的玩法（early），代码排在画前头：几兆、十几兆的画还在路上，人已经看见东西、能动手了
+    rest: (done.early ? [run, about, ...blobs, ...clips, ...art] : [about, ...art, ...blobs, ...clips, run]).join('\n'),
   };
   // 几张画的底色一样，或者只看第一张的，就只说一次
   const ground = new Set(grounds).size > 1 && !play.lead ? picked.map(([c, why], i) => `第 ${i + 1} 张 ${c}（${why}）`).join('，') : `${picked[0][0]}（${picked[0][1]}）`;

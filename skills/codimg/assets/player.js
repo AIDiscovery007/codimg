@@ -4,16 +4,38 @@
    得到的是精确的面积覆盖率抗锯齿——没有接缝，也不依赖浏览器画布的绘制质量。 */
 /* 直接喂给解压流，不绕道 Blob：Safari 打开本地文件时，后台线程里读 Blob 会失败 */
 async function codimgInflate(b64) {
+  // 浏览器自己会解 base64 就让它解；不会的逐个字符搬，不用回调：几 MB 的画，回调要慢十几倍，页面跟着卡住
+  let raw;
+  if (Uint8Array.fromBase64) raw = Uint8Array.fromBase64(b64);
+  else {
+    const s = atob(b64);
+    raw = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) raw[i] = s.charCodeAt(i);
+  }
   const z = new DecompressionStream('deflate-raw');
   const w = z.writable.getWriter();
-  w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))).catch(() => {});
+  w.write(raw).catch(() => {});
   w.close().catch(() => {});
   return new Uint8Array(await new Response(z.readable).arrayBuffer());
 }
-/* 字节流 → 每块的路径与颜色 */
-function codimgParse(raw) {
+/* 字节流 → 每块的路径与颜色。
+   later（可选）：先只看多大，每块等到真有人要 regions 才解，解完交给它过一遍 */
+function codimgParse(raw, later) {
   const hl = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true),
     M = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + hl)));
+  if (later) {
+    let all;
+    return {
+      w: M.w,
+      h: M.h,
+      meta: M,
+      get regions() {
+        return (all ||= later(codimgParse(raw)).regions);
+      },
+      open: !!M.a,
+      grain: M.grain,
+    };
+  }
   let o = 4 + hl;
   const [N, T, X, Y, F, C, G, L] = M.s.map((n) => {
     const a = raw.subarray(o, o + n);
@@ -462,7 +484,7 @@ async function codimgPool(b64, layers) {
       });
     return a;
   };
-  const art = tag(codimgParse(raw.slice()));
+  const art = codimgParse(raw, tag); // 画都在后台线程里画，主线程多半用不着解开每一块
   const jobs = new Map();
   let pool = [],
     jid = 0,
@@ -486,7 +508,8 @@ async function codimgPool(b64, layers) {
         broken = true;
         for (const done of jobs.values()) done(null);
       };
-      w.postMessage({ raw: raw.slice().buffer, layers });
+      const own = raw.slice().buffer;
+      w.postMessage({ raw: own, layers }, [own]);
       pool.push(w);
     }
   } catch {

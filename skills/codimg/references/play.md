@@ -11,11 +11,11 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 照着 `plays/shatter/` 写，它把下面这些都用到了。
 
 **index.mjs** 默认导出 `{ order, name, line, suits, takes: [最少几张画, 最多], files, words: { zh, en }, css, prepare }`。`order` 是列表里排第几。`line` 一句话说清是什么，`suits` 说适合什么画，都会打印在 `codimg play` 的列表里。`files` 是要带上的共用代码（如 `shards.js`，有哪些看最后的零件表）；`words` 是界面文字，中英文的键要一样。底色、画幅从头到尾只看第一张画的，写 `lead: true`，别的画底色不同、横竖不同就不提醒。能收很多张画的，写 `trace: (n) => ['--max-mp', '0.5']`：给 n 张图片时，描稿带上这几个参数，网页才不会太大（已经描好的网页不受影响）。页面底色不从画里取的，写 `ground: ['#f6f2e9', '信纸的颜色']`。收的不只是图的（一篇文章），写 `gather({ files, given, die })`，认出自己那份文件，返回真正的 `{ files: 几张画, given: 设定 }`。后两样照 `plays/letter/`。
-`prepare({ datas, arts, small, names, bg, settle, points, note, die, render, cache })`：
+`prepare({ datas, arts, small, names, bg, settle, points, note, die, render, trace, cache })`：
 - `settle({ 名: 默认值 })` 取出用户的设定，写错名字会报错；取值范围自己查，错了用 `die(一句人话)`。查别处来的一份设定（演员表里的一项）写 `settle(默认值, '第 3 个演员', 那一份)`。所有玩法共用的 `names title lang bg words sound size`（画最多占窗口的几成）已经取走，不会混进来。
 - 几个玩法都有、意思也一样的设定，名字照用，不用再查：`auto`（没人碰时隔几秒自己演，`false` 不自动，拿到的是 0）、`once`（只放一遍）、`seed`（随机种子）写进默认值，`settle` 就已经查好；画里要紧的一处 `focus`，写 `points('focus', s.focus)`，得到每张画一个 `[x, y]`（原图像素），没写的是 `null`。
-- `render(i, { scale })` 把第 i 张画成像素；`cache(键, 函数)` 存住很慢的中间结果。
-- 返回 `{ title, spec, blobs, proof }`：`spec` 是给网页的设定，`size lang bg once pics play sound sounds ui words` 这几个名字底座要用，别占（占了 `size`，整张画会被摆得很小）；`blobs` 是给网页的二进制数据，网页里用 `await kit.blob(名)` 取，`encode` 出来的矢量数据能直接 `kit.open(名)`、`kit.sheet(名, k)`。只放算法参数和矢量，不放位图。`proof` 是给人核对的图 `{ w, h, px }`，或返回它的函数（只在要检查图时才画）；默认导出里再写 `proof: ['剪影', '图上是什么、该看什么']`，加了 `--check` 就存成 `检查-剪影.png` 并打印后面那句。网页里除了画还有要读的东西，再返回 `css` 和 `body`：它们排在网页最前头，后面十几兆的画还在路上，人已经能读了。
+- `render(i, { scale })` 把第 i 张画成像素；`cache(键, 函数)` 存住很慢的中间结果；`await trace(文件, '--max-mp', '0.8')` 把画之外用户另给的一张图（卡包的封面、logo）也描成数据，照 `plays/pack/`。
+- 返回 `{ title, spec, blobs, proof }`：`spec` 是给网页的设定，`size lang bg once pics play sound sounds ui words` 这几个名字底座要用，别占（占了 `size`，整张画会被摆得很小）；`blobs` 是给网页的二进制数据，网页里用 `await kit.blob(名)` 取，`encode` 出来的矢量数据能直接 `kit.open(名)`、`kit.sheet(名, k)`。只放算法参数和矢量，不放位图。`proof` 是给人核对的图 `{ w, h, px }`，或返回它的函数（只在要检查图时才画）；默认导出里再写 `proof: ['剪影', '图上是什么、该看什么']`，加了 `--check` 就存成 `检查-剪影.png` 并打印后面那句。网页里除了画还有要读的东西，再返回 `css` 和 `body`：它们排在网页最前头，后面十几兆的画还在路上，人已经能读了。一打开看见的不是第一张画的，返回 `bg`（页面底色）和 `early: true`：代码排到画的数据前头，不等画下载完就开起来，`kit.open`、`kit.blob` 要用哪份，自己会等哪份。
 - 要把画里的东西剪下来，用 `cutout.mjs`：`table(art).cut({ poly, keep, minus })`，粗略圈一圈就会沿画里真正的边剪。挖掉以后要补上，用 `fill.mjs`。用法照 `plays/night/`。
 - 要认得出「这是一朵花、一个人」，连绒毛、发丝、细杆带半透明的边抠下来，用 `matte.mjs`（见下面「抠东西」）。它头一次用要联网下 56 MB 的模型，补身后再下 93 MB；只要剪硬边，还是用 `cutout.mjs`。
 - 要知道画里谁是谁、东西背后是什么，用图层：默认导出里写 `split: '拆哪几样'`，`prepare` 会多收到 `layers`，`const S = layers(im)`（用户没加 `--ai`、也没有存好的图层，得到 undefined，要能照常做）。`await S.who([{ name }])` 每样东西的位置，`S.shadows(名字们)` `S.eyes()` `S.heads(名字)` `S.ground(空景)`，`S.empty(挖掉的地方, 人们, 检查)` 空景，`S.behind(要补的地方, 拿走谁, 画完整谁, 拿走以后的样子, 第几张, 检查)` 被挡住的身子，`S.json(名, 问什么)` 看着画答一份 JSON。都存在 `<输出名>-图层/`，存过的不再问；没联网又缺的记在 `S.missing`，画空景以后才加的人记在 `S.late`，该怎么补要告诉用户。它会照着盖住的样子画出一个别人，「检查」就是防这个的：给一张画好的，用 `ghost` 看，返回谁的地方没空出来，有就自动重画，最多三张。实现在 `scripts/lib/split.mjs`。
@@ -44,7 +44,7 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 - **时钟只走 `step(dt)`**：不用 `Date`、`setTimeout`、`requestAnimationFrame` 推动画，不然检查图和出片对不上；随机数用 `kit.rng`。
 - **不含位图**：所有像素由矢量数据和公式现算。
 - **着色器里 `pow` 的底数不能是负的**：Safari 会得出「不是数」，再一叠加、一模糊，整屏都黑，Chrome 上却看不出来。平方写成 `x*x`，别的先 `max(0.,x)`。
-- **着色器别等演到那一刻才头一次用**：现编、显卡头一次画都要停一下，长的能停大半秒，而且只停这一回，再放就看不出来。用 `kit.progSoon`（参数同 `kit.prog`，返回 Promise）一打开就在后台编，编好在一张小图上悄悄画一遍，照 `plays/pack/foil.js` 的 `ready` 和 `rehearse`。
+- **着色器别等演到那一刻才头一次用**：现编、显卡头一次画都要停一下，长的能停大半秒，而且只停这一回，再放就看不出来。用 `kit.progSoon`（参数同 `kit.prog`，返回 Promise）一打开就在后台编，编好在一张小图上悄悄画一遍，照 `plays/pack/foil.js` 的 `ready` 和 `rehearse`。小图的格式、有没有深度要和正式画的那张一样，不一样等于没排。`kit.prog` 也只是先下单，头一回 `set` 才等它编好，写错了也到那时才报。
 - **正在画的那张图，别还挂在贴图位上**：哪怕这一遍用不上那张贴图，浏览器也整遍不画，只在控制台说一句。一个着色器分几遍画的，每一遍都把贴图给全，用不上的给它一张别的。
 - **没人碰也好看**：几秒没人动就自己演一段；第一眼就要看得出能玩。
 - **自己的函数，名字前面带上玩法名**（`packFlow`）：一张网页的代码都放在一起，和共用的重名，后来的会悄悄盖掉先来的。
@@ -102,6 +102,9 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 | 不用字体、不用图，拿线画出来的拟声大字、马克笔涂鸦、模切贴纸、手稿批注 | `comic/hand.js` |
 | 把画切成几格各拍各的：斜条、弹出的小格、同一格印几遍、绕着一点裂开 | `comic/cells.js` |
 | 处处等距、顺着走向、放大不糊的刻线；歪一歪就滑过去的彩虹光 | `pack/flow.js`、`pack/foil.js` |
+| 锡纸上印一个 logo 的四种质感：镂空的窗里透出虹彩、流着光的液态金属、细线刻的浮雕、满版镭射 | `pack/cover.js` |
+| 从一张彩色 logo 里认出形状，像只用一种颜色印它：外圈是实的，包在里面的别的颜色是镂空 | `pack/logo.mjs`，做网页时用 |
+| 一层叠一层的东西画得省：先把不透明的写进深度，被盖住的像素不算颜色；停稳了的几样并成一层，每帧只贴一次 | `pack/play.js` 的 `flush`、`flatten` |
 | 十四种会反光的材质：冰裂、泡闪、星尘、银版、金箔、浮雕、幻影、黑金…… | `pack/film.js`、`pack/metal.js` |
 | 一张纸从手捏的那边揭起来：只在一个方向上弯、不拉长，背面和离型纸 | `sticker/paper.js` |
 | 盖在画上的膜：窗户的倒影、镭射、闪粉、鼓起来的滴胶 | `sticker/film.js` |

@@ -16,9 +16,10 @@ const PACK_TIER = {
   UR: { hue: [1, 0.92, 0.98], tint: [0.8, 0.82, 0.87], holo: 1, skin: [0, 0, 1, 0], inlay: [0, 0, 0, 0], mark: [0.07, 0.05, 0.16, 1], side: [0.9, 0.9, 0.92] },
   SP: { hue: [1, 0.62, 0.2], tint: [0.96, 0.71, 0.3], holo: 0, skin: [0, 1, 0, 0], inlay: [0.96, 0.71, 0.3, 2], mark: [0.96, 0.71, 0.3, 2], side: [0.2, 0.17, 0.13] },
 };
+/** 各处的着色器都用的。half2：倍角还原成方向，朝右的那一半（不用三角函数，处处都要算） */
 const PACK_GL = `const float TAU=6.2831853,PI=3.14159265;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
-vec2 half2(vec2 q){float a=.5*atan(q.y,q.x);return vec2(cos(a),sin(a));}`;
+vec2 half2(vec2 q){float l=length(q);if(l<1e-9)return vec2(1.,0.);q/=l;float s=q.y<0.?-1.:1.;return normalize(q.x<0.?vec2(s*q.y,s*(1.-q.x)):vec2(1.+q.x,q.y));}`;
 /** 照箔的四盏灯：离得近、排得开，怎么歪都有一盏正好照出彩虹 */
 const PACK_LAMPS = `const vec4 LAMP[4]=vec4[4](vec4(-.36,.19,2.03,1.),vec4(.5,.53,1.39,1.),vec4(.85,-.67,2.05,1.),vec4(-1.06,-.62,1.19,.8));`;
 
@@ -41,6 +42,23 @@ const packFoil = (kit, { D }) => {
     if (blend) gl.enable(gl.BLEND);
   };
   const breath = () => new Promise((ok) => setTimeout(ok));
+  /** 一大张分几条画完，条与条之间让出去：一口气画完，慢一点的显卡会卡掉一两帧 */
+  const strips = async (T, draw) => {
+    const n = Math.ceil((T.w * T.h) / 4e5);
+    for (let k = 0; k < n; k++) {
+      await breath();
+      aside(() => {
+        T.bind();
+        gl.enable(gl.SCISSOR_TEST);
+        const [y0, y1] = [k, k + 1].map((v) => Math.round((T.h * v) / n));
+        gl.scissor(0, y0, T.w, y1 - y0);
+        draw(T);
+        gl.disable(gl.SCISSOR_TEST);
+        if (k === n - 1) crisp(T.t.mips());
+      });
+    }
+    return T;
+  };
   /** 小数贴图：走向要平滑采样，8 位存不下亮线的先后 */
   const float4 = (w, h, data) => {
     const T = kit.tex(w, h, { format: 'rgba16f' });
@@ -86,85 +104,27 @@ void main(){vec2 p=gl_FragCoord.xy;vec3 s=seed(p);float n=1.;
   const LONG = 760; // 看走向时长边缩到多少格
   /** i：第几张画；px：卡面在屏幕上最宽多少像素；focus：[x, y] 画里的比例，不给就自己找。
       一张占的显存（1440×900 二倍屏，竖卡宽约 1100 像素）：画 10 MB、刻纹 14 MB、丝 10 MB、走向和衬底不到 1 MB，坡度 2 MB，共约 37 MB；手机上卡宽约 700 像素，共约 13 MB。
-      重活在后台线程和显卡上，主线程每一段只有几毫秒，中间让出去 */
+      主线程只管递东西和上传：看懂画在后台线程（packThink），它想的时候正好把清楚的那张画出来；刻纹在显卡上，切成小段，中间让出去。
+      分两步：返回时要用描稿的都画完了（线程可以关、下一张可以开工），再调一次返回的函数才印完 */
   const face = async (i, { px, focus } = {}) => {
     const pic = kit.pics[i];
     const pool = await kit.open(i);
-    const art = crisp(await kit.sheet(i, Math.min(px / pic.w, kit.maxTex / Math.max(pic.w, pic.h), Math.sqrt((kit.low ? 4e6 : 9e6) / (pic.w * pic.h))), { filter: 'mip' }));
     const K = LONG / Math.max(pic.w, pic.h);
     const [w, h] = [Math.max(8, Math.round(pic.w * K)), Math.max(8, Math.round(pic.h * K))];
     const see = new Uint8ClampedArray(w * h * 4);
     await pool.raster(w / pic.w, 0, 0, w, h, (im, y) => see.set(im.data, y * w * 4));
-    // 印在卡上的明暗（透明的地方是黑的）：最暗、最亮到哪（各去掉 4%），四边是不是一圈白（logo、线稿这种，黑金要反过来刻），
-    // 和浮雕用的坡度：高度就是明暗，大形、细节各一份，存成小数贴图
-    const tones = new Uint32Array(256);
-    const [bw, bh] = [Math.ceil(w / 2), Math.ceil(h / 2)];
-    const high = new Float32Array(bw * bh);
-    let [pale, ring] = [0, 0];
-    for (let y = 0, n = 0; y < h; y++)
-      for (let x = 0; x < w; x++, n += 4) {
-        const v = ((see[n] * 77 + see[n + 1] * 153 + see[n + 2] * 26) * see[n + 3]) / 65280;
-        tones[v | 0]++;
-        high[(y >> 1) * bw + (x >> 1)] += v / (255 * ((x | 1) < w ? 2 : 1) * ((y | 1) < h ? 2 : 1));
-        if (x < 3 || y < 3 || x >= w - 3 || y >= h - 3) ring++, (pale += v > 215);
-      }
-    const level = (part) => {
-      let [v, left] = [0, w * h * part];
-      while (v < 255 && (left -= tones[v]) > 0) v++;
-      return v / 255;
-    };
-    const span = [level(0.04), level(0.96), pale > ring * 0.6 ? 1 : 0];
-    const lum = tones.reduce((sum, n, v) => sum + n * v, 0) / (w * h * 255); // 平均多亮
-    const hills = [codimgBlur(high, bw, bh, Math.max(2, Math.round(Math.max(bw, bh) / 48)), 3), codimgBlur(high, bw, bh, 1, 1)];
-    // 认不认得出画的是什么，靠的是一块块的明暗（碎花纹、整体的深浅不算）。灰蒙蒙的画这一层很浅，彩光一上就盖住了：
-    // 印到箔上时把明暗撑开，撑到平常的画那么多；撑到头还不够的，光收着点。punch：[绕着哪个深浅撑, 撑几倍, 光留几成]
-    const broad = codimgBlur(high, bw, bh, Math.max(2, Math.round(Math.min(bw, bh) / 14)), 2);
-    const form = Math.sqrt(broad.reduce((sum, v, n) => sum + (hills[1][n] - v) ** 2, 0) / broad.length);
-    const gain = Math.max(1, Math.min(0.1 / Math.max(form, 1e-3), 1.8, 0.95 / Math.max(span[1] - span[0], 0.05)));
-    const punch = [lum, gain, kit.clamp((form * gain) / 0.1, 0.6, 1)];
-    const slopes = new Float32Array(bw * bh * 4);
-    for (let y = 0, n = 0; y < bh; y++)
-      for (let x = 0; x < bw; x++, n++) {
-        const [l, r, u, d] = [y * bw + Math.max(0, x - 1), y * bw + Math.min(bw - 1, x + 1), Math.max(0, y - 1) * bw + x, Math.min(bh - 1, y + 1) * bw + x];
-        hills.forEach((a, k) => ((slopes[n * 4 + k * 2] = a[r] - a[l]), (slopes[n * 4 + k * 2 + 1] = a[d] - a[u])));
-      }
-    // 缩小了看要的是抹平了的坡度：自己一级级缩好存进去（小数贴图不一定能让显卡代劳）
-    const bump = kit.tex(bw, bh, { format: 'rgba16f', filter: 'mip' });
+    const thought = packThink({ px: see, w, h, focus, bg: [1, 3, 5].map((k) => parseInt(pic.bg.slice(k, k + 2), 16)) });
+    const art = crisp(await kit.sheet(i, Math.min(px / pic.w, kit.maxTex / Math.max(pic.w, pic.h), Math.sqrt((kit.low ? 4e6 : 9e6) / (pic.w * pic.h))), { filter: 'mip' }));
+    return () => etch(pic, { i, px, art, thought });
+  };
+  const etch = async (pic, { i, px, art, thought }) => {
+    const { flow: fine, wide: broad, w: fw, h: fh, bump: levels, soft: pale, ...f } = await thought;
+    const bump = kit.tex(levels[0].w, levels[0].h, { format: 'rgba16f', filter: 'mip' });
     gl.bindTexture(gl.TEXTURE_2D, bump.tex);
-    for (let lv = 0, a = slopes, [mw, mh] = [bw, bh]; ; lv++) {
-      gl.texSubImage2D(gl.TEXTURE_2D, lv, 0, 0, mw, mh, gl.RGBA, gl.FLOAT, a);
-      if (mw === 1 && mh === 1) break;
-      const [nw, nh] = [Math.max(1, mw >> 1), Math.max(1, mh >> 1)];
-      const b = new Float32Array(nw * nh * 4);
-      for (let y = 0; y < nh; y++)
-        for (let x = 0; x < nw; x++)
-          for (let c = 0, [x1, y1] = [Math.min(mw - 1, x * 2 + 1), Math.min(mh - 1, y * 2 + 1)]; c < 4; c++)
-            b[(y * nw + x) * 4 + c] = (a[(y * 2 * mw + x * 2) * 4 + c] + a[(y * 2 * mw + x1) * 4 + c] + a[(y1 * mw + x * 2) * 4 + c] + a[(y1 * mw + x1) * 4 + c]) / 4;
-      [a, mw, mh] = [b, nw, nh];
-    }
-    const bg = [1, 3, 5].map((k) => parseInt(pic.bg.slice(k, k + 2), 16));
-    for (let n = 0; n < see.length; n += 4) if (see[n + 3] < 255) for (let a = see[n + 3] / 255, c = 0; c < 3; c++) see[n + c] = see[n + c] * a + bg[c] * (1 - a);
-    await breath();
-    // 衬底和背面用的：整张画柔化成一小张
-    const [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
-    const sum = new Float32Array(sw * sh * 4);
-    for (let y = 0; y < h; y++)
-      for (let x = 0, n = y * w * 4, o = (y >> 2) * sw * 4; x < w; x++, n += 4, o += (x & 3) === 0 ? 4 : 0) (sum[o] += see[n]), (sum[o + 1] += see[n + 1]), (sum[o + 2] += see[n + 2]), sum[o + 3]++;
-    const small = new Uint8Array(sw * sh * 4).fill(255);
-    for (let c = 0; c < 3; c++) {
-      const a = codimgBlur(Float32Array.from({ length: sw * sh }, (_, n) => sum[n * 4 + c] / sum[n * 4 + 3]), sw, sh, 2, 2);
-      for (let n = 0; n < sw * sh; n++) small[n * 4 + c] = a[n];
-    }
-    const soft = kit.tex(sw, sh, { data: small });
-    await breath();
-    const f = await packThink({ px: see, w, h, focus });
-    const pack = ([x, y], z) => {
-      const d = new Float32Array(f.w * f.h * 4);
-      for (let n = 0; n < f.w * f.h; n++) (d[n * 4] = x[n]), (d[n * 4 + 1] = y[n]), (d[n * 4 + 2] = z[n]), (d[n * 4 + 3] = f.reach[n]);
-      return float4(f.w, f.h, d);
-    };
-    const flow = pack(f.fine, f.grain);
-    const wide = pack(f.wide, f.sure);
+    levels.forEach((l, n) => gl.texSubImage2D(gl.TEXTURE_2D, n, 0, 0, l.w, l.h, gl.RGBA, gl.FLOAT, l.a));
+    const soft = kit.tex(pale.w, pale.h, { data: pale.a });
+    const flow = float4(fw, fh, fine);
+    const wide = float4(fw, fh, broad);
     // 刻多少根线：屏幕上约三个像素一根
     const n = Math.round(kit.clamp(px / (3 * kit.dpr), 90, 220));
     const grid = [n, Math.max(8, Math.round((n * pic.h) / pic.w))];
@@ -179,25 +139,13 @@ void main(){vec2 p=gl_FragCoord.xy;vec3 s=seed(p);float n=1.;
         }
       });
     }
-    await breath();
     // 一根线分六个点存（手机五个），再细放大也看不出差别
     const size = grid.map((v) => v * (kit.low ? 5 : 6));
-    const line = kit.target(...size, { filter: 'mip' });
-    aside(() => {
-      line.bind();
-      lay.full({ uFlow: flow, uZ: a, uGrid: grid, uSize: size });
-      crisp(line.t.mips());
-    });
-    await breath();
+    const line = await strips(kit.target(...size, { filter: 'mip' }), () => lay.full({ uFlow: flow, uZ: a, uGrid: grid, uSize: size }));
     const cw = Math.min(kit.low ? 800 : 1100, Math.round(px));
-    const hair = kit.target(cw, Math.round((cw * pic.h) / pic.w), { filter: 'mip' });
-    aside(() => {
-      hair.bind();
-      comb.full({ uFlow: flow, uSize: [hair.w, hair.h] });
-      crisp(hair.t.mips());
-    });
+    const hair = await strips(kit.target(cw, Math.round((cw * pic.h) / pic.w), { filter: 'mip' }), (T) => comb.full({ uFlow: flow, uSize: [T.w, T.h] }));
     [a.t, b.t, flow].forEach((t) => t.drop());
-    return { i, w: pic.w, h: pic.h, art, wide, line: line.t, hair: hair.t, soft, lines: n, focus: f.focus, silk: f.silk, deep: f.tone, lum, span, punch, bump, drop: () => [art, wide, line.t, hair.t, soft, bump].forEach((t) => t.drop()) };
+    return { i, w: pic.w, h: pic.h, art, wide, line: line.t, hair: hair.t, soft, bump, lines: n, ...f, drop: () => [art, wide, line.t, hair.t, soft, bump].forEach((t) => t.drop()) };
   };
   /** 一张卡：哪张画、什么工艺、哪一级、宽高比 a、画的哪一块（[左, 上, 宽, 高]，画里的比例，可以超出去，超出的是衬底）。
       like：同一张卡换了贴图再做一份（更清楚的、铺平用的）时给原来那张，会流的东西（流沙的亮粉）两份共用，换过去不跳；宽高比要一样 */
@@ -429,7 +377,7 @@ void main(){float s=clamp(.5-round2(vL,uBox.xy,uRound)/(2.*uBlur),0.,1.);o=vec4(
   /** 画一张卡。place：{ x, y, z, h 画面部分的高, R 三根轴（列）, bend 弯多少 }；
       look：foil 箔有多强（0 就是画本身）、edge 边框、圆角和厚度（0 没有）、run 亮线跑到哪（-1 没有；正面从焦点顺着丝跑到 1 散尽，背面从中心一圈圈亮到 1 全亮）、
       flash、dim、alpha、deep 背面的颜色（不给就用 cover 定的）、tell 背面亮起来的光染上几成稀有度的颜色（run 过半，光还会从四边漏出一圈）、
-      only 'edge' 只画侧面那一圈：压在一叠底下的卡，正反面都看不见 */
+      only 只画一部分：'side' 侧面，'face' 朝着人的那一面，'edge' 侧面加正面最外一圈（压在一叠底下的卡，正反面都看不见） */
   const draw = (C, { x = 0, y = 0, z = 0, h, R, bend = 0 }, { foil = 1, edge = 1, run = -1, flash = 0, dim = 1, alpha = 1, deep = (cover0 || C.F).deep, tell = 0, only = '' } = {}) => {
     const T = PACK_TIER[C.tier];
     const { iw, ih, m, rim, round } = sizes(C, h, edge);
@@ -448,14 +396,14 @@ void main(){float s=clamp(.5-round2(vL,uBox.xy,uRound)/(2.*uBlur),0.,1.);o=vec4(
     gl.bindVertexArray(null);
     // 侧面露出来不到三分之一个像素就不画了
     const slip = thick * Math.sqrt(Math.max(0, 1 - (see * see) / (x * x + y * y + (D - z) * (D - z))));
-    if (slip > 0.3 * px) {
+    if (slip > 0.3 * px && only !== 'face') {
       side.set({ ...all, uBand: thick * 1.5 + 3 * px, uTint: T.side });
       for (const lift of only === 'edge' ? [-0.5, 0, 0.5] : [-0.5, 0]) {
         side.set({ uMesh: [iw + rim + grow, ih + rim + grow, up * thick * lift, 0], uLayer: lift * 2 });
         gl.drawArrays(gl.TRIANGLES, 0, 24 * 6);
       }
     }
-    if (only === 'edge') return;
+    if (only === 'edge' || only === 'side') return;
     if (up < 0) {
       const B = cover0 || F;
       const [a, b] = [(iw + rim) / (ih + rim), B.w / B.h];
@@ -478,6 +426,23 @@ void main(){float s=clamp(.5-round2(vL,uBox.xy,uRound)/(2.*uBlur),0.,1.);o=vec4(
     }
     gl.drawArrays(gl.TRIANGLES, 0, 24 * 6);
   };
+  const SOLID = kit.prog(BODY, 'out vec4 o;void main(){o=vec4(0.);}');
+  /** 这张卡里面不透明的那一块，让开带抗锯齿的边和圆角：只写远近、不上色，好挡住它底下的（见 play.js 的 flush）。place、edge 同 draw；快侧成一条线的不写 */
+  const solid = (C, { x = 0, y = 0, z = 0, h, R, bend = 0 }, { edge = 1 } = {}) => {
+    const see = R[6] * -x + R[7] * -y + R[8] * (D - z);
+    const lean = Math.abs(see) / Math.hypot(x, y, D - z);
+    if (lean < 0.2) return;
+    const { iw, ih, m, rim, round } = sizes(C, h, edge);
+    const slim = (3 * (1 - z / D)) / (kit.H * kit.q * lean); // 屏幕上三个像素
+    const lift = ((see < 0 ? -1 : 1) * m * 0.014 * edge) / 2;
+    SOLID.set({ uR: R, uC: [x, y, z], uView: [(2 * kit.H) / kit.W, 2], uD: D, uBend: bend });
+    // 横一块、竖一块，拼成让开四个圆角的十字
+    for (const [w, h] of [[slim, Math.max(round, slim)], [Math.max(round, slim), slim]]) {
+      if (iw + rim <= w || ih + rim <= h) continue;
+      SOLID.set({ uMesh: [iw + rim - w, ih + rim - h, lift, 0] });
+      gl.drawArrays(gl.TRIANGLES, 0, 24 * 6);
+    }
+  }; // prettier-ignore
   const cooking = {};
   /** 提前把这几种工艺的着色器在后台编好，翻开的那一下才不顿 */
   const ready = (kinds) =>
@@ -490,9 +455,10 @@ void main(){float s=clamp(.5-round2(vL,uBox.xy,uRound)/(2.*uBlur),0.,1.);o=vec4(
           })),
       ),
     );
-  /** 彩排：光编好还不算，显卡要到头一次真画才把活备齐。每张卡的正面、背面、影子、星芒都在一张谁也看不见的小图上画一遍；一次一张，中间让出去 */
+  /** 彩排：光编好还不算，显卡要到头一次真画才把活备齐。每张卡的正面、背面、影子、星芒都在一张谁也看不见的小图上画一遍；一次一张，中间让出去。
+      小图得和正式的那张一样带着深度：显卡是按画到什么样的图上备活的，换一种又要重备 */
   const rehearse = async (cards) => {
-    const T = kit.target(16, 16);
+    const T = kit.target(16, 16, { depth: true });
     const facing = (way) => ({ h: 1, R: [way, 0, 0, 0, 1, 0, 0, 0, way] });
     for (const C of cards) {
       await cooking[C.kind];
@@ -500,6 +466,9 @@ void main(){float s=clamp(.5-round2(vL,uBox.xy,uRound)/(2.*uBlur),0.,1.);o=vec4(
       aside(() => {
         T.bind();
         shadow(C, facing(1));
+        gl.colorMask(false, false, false, false);
+        solid(C, facing(1));
+        gl.colorMask(true, true, true, true);
         for (const way of [-1, 1]) draw(C, facing(way), { run: 0.5, flash: 0.1 });
         glints(C, facing(1), { run: 0.5, t: 1 });
       });
@@ -526,6 +495,8 @@ void main(){float s=clamp(.5-round2(vL,uBox.xy,uRound)/(2.*uBlur),0.,1.);o=vec4(
   const step = (C, dt, g) => PACK_FINISH[C.kind].step?.(C, dt, g, kit);
   /** 所有卡共用的背面：拿封面那张画的走向当花纹。返回背面的底色 */
   const cover = (F) => (cover0 = F).deep;
+  /** 还没有一张印好的卡，先拿卡背的花纹凑一张能画正面的：彩排用 */
+  const dummy = (F) => ({ ...F, art: F.soft, bump: F.wide, focus: [0.5, 0.5], silk: 1, lum: 0.5, span: [0, 1, 0], punch: [0.5, 1, 1] });
   /** 卡片投下的软影子，画在它自己前面。place 同 draw；edge 同 draw 的 */
   const shadow = (C, { x = 0, y = 0, z = 0, h, R, bend = 0 }, { alpha = 0.5, blur = 0.05, dx = 0.01, dy = -0.02, edge = 1 } = {}) => {
     const { iw, ih, rim, round } = sizes(C, h, edge);
@@ -577,5 +548,5 @@ void main(){float cs=cos(vK.z),sn=sin(vK.z);vec2 p=mat2(cs,sn,-sn,cs)*vQ,q=vec2(
     spark.set({ uWide: C.F.wide, uR: R, uC: [x, y, z], uCrop: C.crop, uView: [(2 * kit.H) / kit.W, 2], uIn: [(h * C.a) / 2, h / 2], uD: D, uBend: bend, uRun: run, uT: t, uAmount: amount, uAspect: C.F.w / C.F.h, uPx: (1 - z / D) / kit.H });
     gl.drawArrays(gl.TRIANGLES, 0, STARS * 6);
   };
-  return { face, card, cover, pare, draw, ready, rehearse, step, shadow, glints };
+  return { face, card, cover, dummy, pare, draw, solid, ready, rehearse, step, shadow, glints };
 };

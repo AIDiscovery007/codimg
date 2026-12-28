@@ -212,7 +212,6 @@ out vec2 v; void main(){ vec2 p = vec2(gl_VertexID&1, gl_VertexID>>1)*2.; v = ve
         [gl.INT_VEC2]: ['uniform2iv', 2],
       };
       const P = {
-        p,
         has: (k) => k in at,
         set(values) {
           gl.useProgram(p);
@@ -245,8 +244,14 @@ out vec2 v; void main(){ vec2 p = vec2(gl_VertexID&1, gl_VertexID>>1)*2.; v = ve
       };
       return P;
     };
-    /** 着色器程序。set({名字: 值}) 按类型自动设参数，贴图直接给 kit.tex / kit.target 的返回值 */
-    kit.prog = (...src) => serve(brew(...src));
+    /** 着色器程序。set({名字: 值}) 按类型自动设参数，贴图直接给 kit.tex / kit.target 的返回值。
+        先只下单，头一回用到才问编好没有：一打开的十几个是一起编的，不是等一个编完再编下一个。写错了，也是头一回用到才报 */
+    kit.prog = (...src) => {
+      const job = brew(...src);
+      let made;
+      const get = () => (made ||= serve(job));
+      return { set: (v) => get().set(v), full: (v) => get().full(v), has: (k) => get().has(k) };
+    };
     /** 又长又慢的着色器趁早编：浏览器在后台编，编好了才接着往下走，画面不停 */
     kit.progSoon = async (...src) => {
       const job = brew(...src);
@@ -321,10 +326,20 @@ s+=texture(uSrc,u+vec2(h.x*2.,0.))+texture(uSrc,u-vec2(h.x*2.,0.))+texture(uSrc,
   }
 
   /* ── 画面数据 ── */
+  /** 网页里叫 codimg-名字 的一份数据，没有就是 null。代码排在数据前头的网页（见 play.mjs 的 early），用到时可能还没下载完：
+      它后头又有了东西，或者整个网页都收完了，它才是完整的 */
+  kit.text = async (name) => {
+    for (;;) {
+      const el = $('codimg-' + name);
+      const whole = document.readyState !== 'loading';
+      if (el ? whole || el.nextElementSibling : whole) return el && el.textContent.trim();
+      await new Promise((r) => setTimeout(r, 16));
+    }
+  };
   const pools = new Map();
   /** 第 i 张画的矢量数据和光栅线程，用完 kit.shut(i) 省内存。i 写名字就是 prepare 放进 blobs 的那份描稿数据 */
   kit.open = (i = 0) => {
-    if (!pools.has(i)) pools.set(i, codimgPool($(typeof i === 'string' ? 'codimg-' + i : i ? `codimg-art-${i}` : 'codimg-art').textContent.trim()));
+    if (!pools.has(i)) pools.set(i, kit.text(typeof i === 'string' ? i : i ? `art-${i}` : 'art').then((d) => codimgPool(d)));
     return pools.get(i);
   };
   kit.shut = async (i) => {
@@ -334,8 +349,8 @@ s+=texture(uSrc,u+vec2(h.x*2.,0.))+texture(uSrc,u-vec2(h.x*2.,0.))+texture(uSrc,
   };
   /** 另外塞进网页的数据：prepare 返回的 blobs */
   kit.blob = async (name) => {
-    const el = $('codimg-' + name);
-    return el && codimgInflate(el.textContent.trim());
+    const d = await kit.text(name);
+    return d && codimgInflate(d);
   };
   /** 第 i 张画，或另一份描稿数据，按 k 倍画成贴图 */
   kit.sheet = async (i, k, { filter = 'linear', also, layer } = {}) => {
