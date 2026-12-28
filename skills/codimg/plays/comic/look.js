@@ -14,8 +14,12 @@ vec3 lab(vec3 c){c=lin(c);vec3 m=vec3(dot(c,vec3(.4122215,.5363325,.0514460)),do
  m=pow(max(m,0.),vec3(1./3.));return vec3(dot(m,vec3(.2104543,.7936178,-.0040720)),dot(m,vec3(1.9779985,-2.4285922,.4505937)),dot(m,vec3(.0259040,.7827718,-.8086758)));}
 /* 网点：a 铺几成。浅处一颗颗小点，深处连成片、留小洞。线网是一道道平行的线，越深越粗 */
 float dots(float a,vec2 h){float t=uScreen<.5?.5+.25*(cos(h.x*2.*PI)+cos(h.y*2.*PI)):.5+.5*cos((h.y+.25*noise(h*.35))*2.*PI),w=max(fwidth(t),.02);return a<=.02?0.:a>=.98?1.:smoothstep(-w,w,a-1.+t);}
-/* 排线：a 铺几成，越深线越粗；一根根长短不齐，手抖着画的 */
-float hatch(float a,vec2 p,float ang,float pitch,float tick){vec2 q=turn(p,ang);float y=q.y*pitch+(noise(vec2(q.x*11.,q.y*pitch*.35)+tick*3.7)-.5)*.5,t=abs(fract(y)-.5)*2.,w=max(fwidth(y)*2.,.03),cut=noise(vec2(floor(y)*7.3,q.x*13.));return a<=.02?0.:a>=.98?1.:smoothstep(-w,w,a*(.7+.6*cut)-t);}
+/* 走过一个点子那么远，v 变多少 */
+float pace(float v,vec2 p,float pitch){return length(vec2(dFdx(v),dFdy(v)))/max(length(dFdx(p)),1e-7)/pitch;}
+float tone(sampler2D t,vec2 u){return pow(gray(textureLod(t,u,0.).rgb),.42);}
+/* 排线：a 铺几成，越深线越粗；一根根平行，长短不齐，头上收尖，手只抖一点点 */
+float hatch(float a,vec2 p,float ang,float pitch,float tick){vec2 q=turn(p,ang);float y=q.y*pitch+(noise(vec2(q.x*4.,q.y*pitch*.12)+tick*3.7)-.5)*.5,id=floor(y),t=abs(y-id-.5)*2.,w=max(fwidth(y)*2.,.03);
+ a+=(hash(vec2(id,3.))-.5)*1.1*a*(1.-a)+(noise(vec2(id*7.3,q.x*9.))-.5)*.5*a*(1.-a);return a<=.05?0.:a>=.97?1.:smoothstep(-w,w,a*1.06-t);}
 `;
   const make = async (fs) => {
     const p = await kit.progSoon(null, COMMON + fs);
@@ -44,6 +48,19 @@ void main(){vec3 c=textureLod(uPic,U,0.).rgb,s=c;float n=1.;vec2 f=texture(uFlow
   for(int i=1;i<=12;i++){float r=float(i);if(r>uR)break;q+=d*uPx;vec3 e=textureLod(uPic,q,0.).rgb;vec3 m=e-c;float w=exp(-r*r/(uR*uR*.36))*exp(-dot(m,m)/(uTol*uTol));s+=e*w;n+=w;
    if(uAlong>.5){vec2 g=texture(uFlow,q).xy;d=dot(g,d)<0.?-g:g;}}}
  o=vec4(s/n,1.);}`);
+  const copy = make(`${V}uniform sampler2D uPic;void main(){o=texture(uPic,U);}`);
+  /** 刀刻的边，第一步：顺着边把颜色抹匀，不管跨没跨过界线，抖抖的边就顺成一条弧。走向越乱的地方（眼睛、手指尖）抹得越短 */
+  const glide = make(`${V}uniform sampler2D uPic,uFlow;uniform vec2 uPx;uniform float uR;
+void main(){vec3 f=texture(uFlow,U).xyz;float R=uR*smoothstep(.25,.75,f.z);vec3 s=textureLod(uPic,U,0.).rgb;float n=1.;
+ for(int k=0;k<2;k++){vec2 q=U,d=f.xy*(k==0?1.:-1.);
+  for(int i=1;i<=14;i++){float r=float(i);if(r>R)break;q+=d*uPx;float w=exp(-2.*r*r/(R*R));s+=textureLod(uPic,q,0.).rgb*w;n+=w;vec2 g=texture(uFlow,q).xy;d=dot(g,d)<0.?-g:g;}}
+ o=vec4(s/n,1.);}`);
+  /** 第二步：界线两边各往自己那头收，抹糊的地方重新变成一刀切 */
+  const carve = make(`${V}uniform sampler2D uPic,uFlow;uniform vec2 uPx;uniform float uR;
+vec3 P(vec2 q){return textureLod(uPic,q,0.).rgb;}
+void main(){vec2 f=texture(uFlow,U).xy,g=vec2(-f.y,f.x)*uPx;vec3 c=P(U);float l=gray(c),hump=gray(P(U+g*uR*1.2))+gray(P(U-g*uR*1.2))+gray(P(U+g*uR*.6))+gray(P(U-g*uR*.6))-4.*l;
+ vec3 b=c;float m=l;if(abs(hump)>.006)for(int i=1;i<=6;i++){float r=float(i)*.5;if(r>uR)break;for(int k=0;k<2;k++){vec3 e=P(U+g*(k==0?r:-r));float x=gray(e);if(hump>0.?x<m:x>m){m=x;b=e;}}}
+ o=vec4(mix(c,b,smoothstep(.006,.03,abs(hump))),1.);}`);
   /** 墨线第一步：横着边看，中间比两旁暗多少 */
   const across = make(`${V}uniform sampler2D uPic,uFlow;uniform vec2 uPx;uniform float uFat,uRho;
 void main(){vec2 f=texture(uFlow,U).xy,g=vec2(-f.y,f.x);float a=0.,b=0.,na=0.,nb=0.,s2=uFat*1.6;
@@ -64,6 +81,8 @@ void main(){vec3 c=textureLod(uPic,U,0.).rgb;vec2 g=U*uGrid-.5;ivec2 b=ivec2(flo
  for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++){ivec2 q=clamp(b+ivec2(x,y),ivec2(0),m);vec2 d=vec2(b+ivec2(x,y))-g;vec3 e=texelFetch(uGuide,q,0).rgb-c;
   float w=exp(-dot(d,d)*.18-dot(e,e)*60.)+1e-4*exp(-dot(d,d)*.4);s+=w*texelFetch(uLand,q,0);t+=w;}
  o=s/t;}`);
+  /** 剪影修一遍：毛刺剪掉，边走得顺 */
+  const trim = make(`${V}uniform sampler2D uRaw,uSoft;void main(){vec4 r=texture(uRaw,U);o=vec4(r.rgb,clamp((texture(uSoft,U).a-.5)*2.6+.5,0.,1.));}`);
   /** 人走开以后背景是什么样：只留背景的颜色，前头的挖掉，等着四周的颜色漫进来 */
   const hole = make(`${V}uniform sampler2D uPic,uRelief;uniform vec2 uGap;
 void main(){float m=0.;for(int i=0;i<16;i++){float a=float(i)*2.4,r=sqrt((float(i)+.5)/16.);m=max(m,texture(uRelief,U+vec2(cos(a),sin(a))*r*uGap).a);}float w=1.-smoothstep(.1,.4,m);o=vec4(textureLod(uPic,U,0.).rgb*w,w);}`);
@@ -71,7 +90,7 @@ void main(){float m=0.;for(int i=0;i<16;i++){float a=float(i)*2.4,r=sqrt((float(
 void main(){vec4 a=texture(uA,U),b=texture(uB,U),c=texture(uC,U),d=texture(uD,U);vec4 p=textureLod(uPic,U,0.);vec4 s=p+a*.02+b*.0008+c*.00003+d*.000002;o=vec4(s.rgb/max(s.a,1e-7),1.);}`);
 
   /** 印出来：一处只用一种墨，两档之间靠网点、排线过渡。uWin 是只印画的哪一块（特写时放大着印，网点和线照样是清楚的）；uLayer 0 是背景，1 是前头的人 */
-  const cel = make(`${V}${[['dash', 'DASH'], ['collage', 'COLLAGE'], ['wash', 'WASH'], ['sketch', 'DRAFT'], ['pencil', 'DRAFT'], ['blinds', 'BLINDS']].map(([k, v]) => (has(k) ? `#define ${v}\n` : '')).join('')}uniform sampler2D uCalm,uSoft,uBlob,uInk,uRelief,uEdge,uInks,uDeep;uniform vec4 uWin;uniform vec2 uFam[8];uniform float uLift[8];uniform int uMany;uniform vec3 uTone;uniform float uTick,uSet,uStar,uLayer,uHaze;
+  const cel = make(`${V}${[['dash', 'DASH'], ['collage', 'COLLAGE'], ['wash', 'WASH'], ['sketch', 'DRAFT'], ['pencil', 'DRAFT'], ['blinds', 'BLINDS']].map(([k, v]) => (has(k) ? `#define ${v}\n` : '')).join('')}uniform sampler2D uCalm,uSoft,uBlob,uInk,uRelief,uForm,uEdge,uInks,uDeep;uniform vec4 uWin;uniform vec2 uFam[8];uniform float uLift[8];uniform int uMany;uniform vec3 uTone;uniform float uTick,uSet,uStar,uLayer,uHaze;
 uniform vec4 uWay,uLampA,uLampB;uniform vec2 uReach;uniform vec3 uNeonA,uNeonB;uniform vec4 uBar;
 #ifdef DASH
 uniform vec4 uDash; // 往哪边冲（x、y），冲了多远，冲得多狠
@@ -128,39 +147,45 @@ void main(){vec2 u=uWin.xy+U*uWin.zw,q=u*uAsp;vec4 way=uWay;int set=int(uSet);
  if(gust>0.){float row=floor(dv*78.);t=mix(t,t*.9+.05+(noise(vec2(ds*2.4-uDash.z*(1.5+hash(vec2(row,2.))),row*3.7))-.5)*.75,gust);}
 #endif
  // 朝向：远近看出来的
- vec3 n=vec3(R.b*2.-1.,1.-R.g*2.,0.)*smoothstep(0.,.18,R.r);
+ vec4 Q=texture(uForm,u);vec3 n=vec3(Q.b*2.-1.,1.-Q.g*2.,0.)*smoothstep(0.,.18,Q.r);
  if(fg<.5)n*=1.-smoothstep(.2,.6,R.a);
  n.xy/=max(1.,length(n.xy)*1.03);n.z=sqrt(max(0.,1.-dot(n.xy,n.xy)));
  // 一小块一小块像刀切出来的面
  vec2 g=q*30.,gi=floor(g),id=vec2(0.);float bd=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 c=gi+vec2(x,y),p=c+hash2(c)-g;float d=dot(p,p);if(d<bd){bd=d;id=c;}}
  float facet=hash(id+3.)-.5;
- t+=(dot(n,vec3(-.47,-.52,.71))-.7)*.38+facet*.045;
+ t+=(dot(n,vec3(-.47,-.52,.71))-.7)*.38+facet*.012;
  t=mix(t,smoothstep(.12,.78,t),way.z);t=mix(t,1.-t,way.w);
 #ifdef BLINDS
  // 百叶窗：一条条斜着的影子慢慢爬过去，贴着起伏拐弯
  if(uBar.w<0.){float y=(q.y+q.x*uBar.z+(z-uStar)*.3+n.y*.05+facet*.01)*uBar.y-uBar.x,k=smoothstep(.0,.1,abs(fract(y)-.5)-.24);t=mix(t,t*mix(.42,1.12,1.-k),-uBar.w*(fg>.5?1.:.75));}
 #endif
  // 两盏霓虹灯：照在朝着它的面上，换位置的时候光在身上一格格地走
- float wob=facet*.09+(noise(q*22.+uTick*3.)-.5)*.05,soft_=fg>.5?1.:.55*(1.-far*.8);
- float la=smoothstep(uReach.x-.1,uReach.x+.13,dot(n,uLampA.xyz)+wob)*uLampA.w*soft_,lb=smoothstep(uReach.y-.1,uReach.y+.13,dot(n,uLampB.xyz)+wob)*uLampB.w*soft_;
+ float wob=facet*.03+(noise(q*9.+uTick*3.)-.5)*.05,soft_=fg>.5?1.:.55*(1.-far*.8);
+ float la=smoothstep(uReach.x-.07,uReach.x+.07,dot(n,uLampA.xyz)+wob)*uLampA.w*soft_,lb=smoothstep(uReach.y-.07,uReach.y+.07,dot(n,uLampB.xyz)+wob)*uLampB.w*soft_;
  // 车灯、招牌的光一道扫过去，贴着起伏拐弯
  float lc=0.;if(uBar.w>0.){float d=abs(q.x+q.y*uBar.z+(z-uStar)*.35+n.x*.07-uBar.x)/uBar.y+facet*.2;lc=smoothstep(1.,.5,d)*uBar.w*(fg>.5?1.:.6*(1.-far));}
  // 轮廓光：只有朝着灯的那一侧有，胳膊、栏杆这些细的地方收窄
  vec4 E=texture(uEdge,u);vec2 eg=E.rg*2.-1.;float ra=0.,rb=0.;if(fg>.5){float w=smoothstep(.42,.12,E.b)*smoothstep(.15,.6,E.a);eg=normalize(eg+1e-4);ra=w*smoothstep(.35,.8,dot(eg,normalize(uLampA.xy+1e-4)))*min(1.,uLampA.w*1.3);rb=w*smoothstep(.35,.8,dot(eg,normalize(uLampB.xy+1e-4)))*min(1.,uLampB.w*1.3);}
  la=max(la,ra);lb=max(lb,rb);
+ // 明暗在这儿是一刀切的还是慢慢过去的：隔着一个点子看四头差多少
+ float pitch=dot_*mix(1.,.6,far),reach_=.5/pitch;vec2 rx=vec2(reach_/uAsp.x,0.),ry=vec2(0.,reach_/uAsp.y);
+ float steep=length(vec2(tone(uCalm,u+rx)-tone(uCalm,u-rx),tone(uCalm,u+ry)-tone(uCalm,u-ry)))/uTone.y+pace(dot(n,vec3(-.47,-.52,.71))*.38,q,pitch);
  float x=clamp(t,0.,.999)*4.;int i=int(floor(x));float f=x-float(i);
  vec3 A=vec3(0.),B=vec3(0.),ink=vec3(0.);
  for(int k=0;k<uMany;k++){int r=k+set*8;A+=like[k]*texelFetch(uInks,ivec2(i,r),0).rgb;B+=like[k]*texelFetch(uInks,ivec2(i+1,r),0).rgb;ink+=like[k]*texelFetch(uInks,ivec2(way.w>.5?4:0,r),0).rgb;}
  A/=W;B/=W;ink/=W;
- float pitch=dot_*mix(1.,.6,far);vec2 h=turn(q,.35);
+ vec2 h=turn(q,.35);
  float e=smoothstep(.5-mix(.28,.16,far),.5+mix(.28,.16,far),f);
- float cut=i<=1&&far<.5||way.y>.5?1.-hatch(1.-e,q,-.75,dot_*.55,uTick):dots(e,h*pitch);
+ // 明暗一下子就变的地方是一刀，慢慢变的地方才铺点子、排线
+ bool lines_=i<=1&&far<.5||way.y>.5;float w_=fwidth(f)*.7+.01;e=mix(e,smoothstep(.5-w_,.5+w_,f),smoothstep(.045,.10,steep));
+ float cut=lines_?1.-hatch(1.-e,q,-.75,dot_*.9,uTick):dots(e,h*pitch);
 #ifdef WASH
  if(wet>.5){float w=t*3.+noise(q*7.)*.7;cut=smoothstep(.1,.9,f);la*=.7;lb*=.7;lc=0.;}
 #endif
  vec3 col=mix(A,B,cut);
  float dark=smoothstep(.04,.26,t);
- float a=1.-hatch(1.-la,q,.8,dot_*.6,uTick),b=dots(lb,h*pitch),c=dots(lc,h*pitch);
+ la=mix(la,smoothstep(.42,.58,la),smoothstep(.07,.16,pace(dot(n,uLampA.xyz),q,pitch)));lb=mix(lb,smoothstep(.42,.58,lb),smoothstep(.07,.16,pace(dot(n,uLampB.xyz),q,pitch)));
+ float a=hatch(la,q,.8,dot_*.9,uTick),b=dots(lb,h*pitch),c=dots(lc,h*pitch);
 #ifdef WASH
  if(wet>.5){a=la;b=lb;}
 #endif
@@ -172,9 +197,12 @@ void main(){vec2 u=uWin.xy+U*uWin.zw,q=u*uAsp;vec4 way=uWay;int set=int(uSet);
  float l=1.-smoothstep(-lw,lw,line+.014-.01*noise(q*40.+uTick*5.));
  l*=1.-far;
 #ifdef DASH
- // 再画上几层飞过去的线，一头尖一头粗：墨的、纸白的、霓虹的
- if(gust>0.){l*=1.-gust;for(int j=0;j<3;j++){float n=j==0?17.:j==1?44.:96.,y=dv*n+float(j)*.37,id=floor(y),h1=hash(vec2(id,float(j)+1.)),x=ds*(1.1+.9*h1)-uDash.z*(2.4+1.6*h1)*(j==0?.8:1.2)+h1*19.,c1=floor(x),f1=fract(x),h2=hash(vec2(id*3.1+c1,c1+float(j)*9.));
-   if(h2<(j==0?.34:j==1?.42:.5)*gust){float w=.46*smoothstep(0.,.75,f1)*smoothstep(1.,.93,f1),e_=fwidth(y)*1.2,on=smoothstep(w+e_,w-e_,abs(fract(y)-.5));float pk=fract(h2*37.);col=mix(col,pk<.4?ink*.7:pk<.7?vec3(1.,.99,.95):pk<.86?uNeonA:uNeonB,on);}}}
+ // 再画上几层飞过去的线，是干笔刷出来的：中间一整条平的，毛一根根的，起笔齐、收笔劈成好几绺，墨快没了的地方露着底
+ if(gust>0.){l*=1.-gust;for(int j=0;j<3;j++){float n=j==0?9.:j==1?23.:70.,y=dv*n+float(j)*.37+.12*noise(vec2(ds*2.,float(j)*5.)),id=floor(y),h1=hash(vec2(id,float(j)+1.)),x=ds*(.9+.7*h1)-uDash.z*(2.4+1.6*h1)*(j==0?.8:1.2)+h1*19.,c1=floor(x),f1=fract(x),h2=hash(vec2(id*3.1+c1,c1+float(j)*9.));
+   if(h2<(j==0?.42:j==1?.40:.46)*gust){float v2=(fract(y)-.5)*2.,hair=floor(dv*430.),h3=hash(vec2(hair,c1+7.)),h4=noise(vec2(dv*140.,c1*3.)),
+     tail=.04+.34*h3*h3+.22*h4,head=.985-.05*h4-.03*h3,w=(j==0?.42+.4*hash(vec2(c1,id+3.)):.55)*smoothstep(0.,.5,f1)*(1.-.35*smoothstep(.9,1.,f1)),e_=fwidth(y)*2.4;
+     float on=smoothstep(w+e_,w-e_,abs(v2+.12*(h4-.5)))*step(tail,f1)*step(f1,head)*(j==2?1.:step(.16+.5*smoothstep(.55,.05,f1),noise(vec2(dv*260.,ds*7.-c1*3.))+.1));
+     float pk=fract(h2*37.);float white=j==0?.5:.62;col=mix(col,pk<.36?ink*.7:pk<white?vec3(1.,.99,.95):pk<white*.5+.5?uNeonA:uNeonB,on);}}}
 #endif
  if(fg>.5){float rim=1.-smoothstep(0.,.5,abs(R.a-.62)/.3);l=max(l,smoothstep(.2,.6,rim)*smoothstep(.75,.25,max(ra,rb))*.95);}
 #ifdef WASH
@@ -214,7 +242,7 @@ void main(){vec2 u=uWin.xy+U*uWin.zw,q=u*uAsp;vec4 way=uWay;int set=int(uSet);
    float mine=1e9,who=0.;for(int j=0;j<uMany;j++){vec2 d=s-uFam[j];float e_=dot(d,d);if(e_<mine){mine=e_;who=float(j);}}
    if(hash(vec2(who,5.))*.8+.2*step(.5,1.-fg)>uDraft.w)col=k;}}
 #endif
- float al=fg>.5?smoothstep(.4,.6,R.a):1.;
+ float aw_=clamp(fwidth(R.a)*.8,.05,.45),al=fg>.5?smoothstep(.5-aw_,.5+aw_,R.a):1.;
 #ifdef COLLAGE
  // 他是剪下来贴上去的，剪得毛毛糙糙，留着一圈白
  if(uRip.w>.5&&fg>.5){float w=smoothstep(.0,.05,E.a+(noise(q*21.+3.)-.5)*.16+(noise(q*70.)-.5)*.05-uRip.z);col=mix(vec3(.99,.98,.95),col,al);al=max(al,w);}
@@ -303,7 +331,7 @@ void main(){vec2 u=uWin.xy+U*uWin.zw,q=u*uAsp;float d=9.;for(int i=0;i<uNum-1;i+
  o=behind(c,m,u,q);}`);
 
   /** 拼起来贴到屏幕上。p 是一格画框里的位置，镜头挪一点，前后错开；背景的几块版没套准；主角可以伸出画框 */
-  const show = make(`${deck.open === 'tear' ? '#define TEAR\n' : ''}in vec2 v;out vec4 o;uniform sampler2D uBackT,uForeT,uAltT,uPic,uDeep,uHandT;uniform vec3 uHand;uniform float uFlat,uFold,uRag;
+  const show = make(`${deck.open === 'tear' ? '#define TEAR\n' : ''}${has('shards') ? '#define SHARDS\n' : ''}in vec2 v;out vec4 o;uniform sampler2D uBackT,uForeT,uAltT,uPic,uDeep,uHandT,uBitA,uBitB;uniform vec4 uHop;uniform float uThin;uniform vec2 uBit;uniform float uBevel;uniform vec3 uHand;uniform float uFlat,uFold,uRag;
 #ifdef TEAR
 uniform vec4 uRent; // 裂口走到多低，张开多大，两半又各退开多远，在不在撕
 float rent(float y){return uAsp.x*.52+(y-uAsp.y*.5)*.16+(noise(vec2(y*4.3,2.))-.5)*.13+(noise(vec2(y*19.,5.))-.5)*.035+(noise(vec2(y*90.,8.))-.5)*.009;}
@@ -314,7 +342,7 @@ void main(){vec2 p=(v*uRes-uBox.xy)/uBox.z*uAsp.x;float px=uAsp.x/uBox.z,gone=0.
  // 翻页：绕着左边那条边立起来，越立越窄，近的一头大一点
  if(uFold>0.){float a=uFold*PI*.5,X=p.x/max(1e-3,cos(a)+.55*p.x*sin(a));p.y=(p.y-uAsp.y*.5)*(1.-.55*X*sin(a))+uAsp.y*.5;p.x=X;gone=step(uAsp.x,X)+step(X,0.);}
  // 离四条边多远，里头是正的。边是手裁的，不太直
- float in_=9.,keep=9.,out_=9.;for(int i=0;i<8;i++){vec3 e=uEdges[i];vec2 t=vec2(-e.y,e.x);float d=e.z-dot(p,e.xy)+(noise(vec2(dot(p,t)*9.+float(i)*5.,floor(uTick/4.)))-.5)*.0035*min(1.,uLine*300.)+uRag*((noise(vec2(dot(p,t)*34.+float(i)*9.,2.))-.5)*.016+(noise(vec2(dot(p,t)*150.,float(i))) -.5)*.005);in_=min(in_,d);out_=min(out_,e.z-dot(p-uDrop,e.xy));if(i>3||uPop[i]<.5)keep=min(keep,d);}
+ vec2 side_=vec2(0.);float along=0.,in_=9.,keep=9.,out_=9.;for(int i=0;i<8;i++){vec3 e=uEdges[i];vec2 t=vec2(-e.y,e.x);float d=e.z-dot(p,e.xy)+(noise(vec2(dot(p,t)*9.+float(i)*5.,floor(uTick/4.)))-.5)*.0035*min(1.,uLine*300.)+uRag*((noise(vec2(dot(p,t)*34.+float(i)*9.,2.))-.5)*.016+(noise(vec2(dot(p,t)*150.,float(i))) -.5)*.005);if(d<in_){in_=d;side_=e.xy;along=dot(p,t);}out_=min(out_,e.z-dot(p-uDrop,e.xy));if(i>3||uPop[i]<.5)keep=min(keep,d);}
  float frame=smoothstep(0.,px*1.5,in_),hole=smoothstep(0.,px*1.5,in_-uLine*(1.+uRag*(noise(p*46.)+.6*noise(p*130.)-.5))),keepA=smoothstep(0.,px*1.5,keep-uLine);
  // 故障：主角碎成一片片斜着的块，各自错开一截、换一套颜色；身后甩出两个平涂的影子
  vec2 dis=vec2(0.);float alt=0.,split=1.,seam=0.;
@@ -322,10 +350,10 @@ void main(){vec2 p=(v*uRes-uBox.xy)/uBox.z*uAsp.x;float px=uAsp.x/uBox.z,gone=0.
   float h=hash(id+uGlitch.y*3.1);if(h<uGlitch.x*.7){dis=turn((hash2(id+uGlitch.y+4.)-.5)*vec2(.22,.03),.3)*uGlitch.x;alt=1.+floor(hash(id+uGlitch.y+8.)*3.);split=3.;seam=smoothstep(.07,.03,b2-b1);}}
  vec2 c=turn(p+dis*uGlitch.w-uMid.xy,-uTurn),cf=turn(p+dis-uMid.xy,-uTurn);
  // 主角自己一格格地动，镜头是顺滑的：先挪、再歪，越靠上弯得越多，脚不动
- float up=clamp(.5-cf.y/uAsp.y,0.,1.);vec2 fs=turn(cf-uStep-vec2(uBend*up*up,0.),-uSwing);
+ float up=clamp(.5-cf.y/uAsp.y,0.,1.);vec2 fs=turn(cf-uStep-vec2(uBend*up*up,0.),-uSwing);fs=uHop.xy+(fs-uHop.xy)/uHop.z;
  vec2 a=at(fs,uStar),b=at(c,uStar);for(int i=0;i<5;i++){a=at(fs,texture(uDeep,a/uAsp).r);b=at(c,mix(texture(uDeep,b/uAsp).g,uStar*.4,uFlat));}
  vec2 ua=(a/uAsp-uWin.xy)/uWin.zw,ub=(b/uAsp-uWin.xy)/uWin.zw,k=1./uAsp/uWin.zw;
- float zb=mix(texture(uDeep,b/uAsp).g,uStar*.4,uFlat);vec4 B1=texture(uBackT,ub);vec2 d=vec2(1.,.35)*k*uOff*mix(.22,.1+smoothstep(.08,.5,abs(uStar-zb)),B1.a),e=vec2(1.,.35)*k*uOff*.12*split;
+ float zb=mix(texture(uDeep,b/uAsp).g,uStar*.4,uFlat);vec4 B1=texture(uBackT,ub);vec2 d=vec2(1.,.35)*k*uOff*mix(.22,.1+smoothstep(.08,.5,abs(uStar-zb)),B1.a),e=vec2(1.,.35)*k*uOff*.18*split;
  vec3 B=vec3(texture(uBackT,ub-d).r,B1.g,texture(uBackT,ub+d).b);
  vec4 F0=texture(uForeT,ua-e),F1=texture(uForeT,ua),F2=texture(uForeT,ua+e);
  if(alt>.5&&alt<2.5){F0=texture(uAltT,ua-e);F1=texture(uAltT,ua);F2=texture(uAltT,ua+e);}
@@ -333,15 +361,28 @@ void main(){vec2 p=(v*uRes-uBox.xy)/uBox.z*uAsp.x;float px=uAsp.x/uBox.z,gone=0.
  if(uGlitch.w>.5&&alt>0.)B=mix(alt<1.5?B.brg:alt<2.5?B.gbr:1.-B,alt<1.5?uNeonB:uNeonA,seam);
  // 手画的：大字在他身后，涂鸦和贴纸贴在最前头
  vec4 H=vec4(0.);if(uHand.x>.5){vec2 k=1./(uAsp+2.*uHand.y),w=(at(c,uHand.z)+uHand.y)*k,e=vec2(1.,.35)*k*uOff*.25;H=texture(uHandT,w);H.r=texture(uHandT,w-e).r;H.b=texture(uHandT,w+e).b;H.rgb=min(H.rgb,H.a);if(uHand.x<1.5)B=H.rgb+B*(1.-H.a);}
+ // 飞过去的碎玻璃、水滴：一半从他身后过，一半从他身前过
+ vec4 X=vec4(0.);if(uBit.x>.5){
+#define INSIDE(w) step(0.,min(min(w.x,w.y),min(1.-w.x,1.-w.y)))
+vec2 k=1./(uAsp+2.*uBit.y),e=vec2(1.,.35)*k*uOff*.16,w=(at(c,uStar*.6)+uBit.y)*k;vec4 A=texture(uBitA,w);A.r=texture(uBitA,w-e).r;A.b=texture(uBitA,w+e).b;A.rgb=min(A.rgb,A.a);A*=INSIDE(w);B=A.rgb+B*(1.-A.a);
+  w=(at(c,uStar+.22)+uBit.y)*k;X=texture(uBitB,w);X.r=texture(uBitB,w-e).r;X.b=texture(uBitB,w+e).b;X.rgb=min(X.rgb,X.a);X*=INSIDE(w);}
  // 主角落在背景上的影子，用网点印的
- float sh=texture(uForeT,ua+vec2(-.018,-.012)*k*uShade).a*(1.-F.a);B=mix(B,B*vec3(.32,.26,.5),dots(sh*.62*min(1.,uShade)*smoothstep(.02,.16,uStar-zb),turn(b,.35)*150.));
+ float sh=texture(uForeT,ua+vec2(-.018,-.012)*k*uShade).a,near_=texture(uForeT,ua+vec2(-.009,-.006)*k*uShade).a,on_=smoothstep(.02,.16,uStar-zb)*min(1.,uShade);B=mix(B,B*vec3(.3,.24,.48),step(.5,on_)*max(near_,dots(sh*.55,turn(b,.35)*190.)));
+ // 几块版没套准：他左右两边各露出一道窄窄的、实实在在的颜色，不是糊的彩边
+ vec2 snug=k*uShade*uThin/max(1.,uCam.w);float r0=texture(uForeT,ua-vec2(.0036,.0014)*snug).a,r1=texture(uForeT,ua+vec2(.0024,.0009)*snug).a;B=mix(B,uNeonB,r0*uShade);B=mix(B,uNeonA,r1*uShade);
  // 重影：前两张画里他在的地方，印成平平的一片霓虹色。挪得快的时候、出故障的时候才有
  vec4 gh=uGhost+vec4(.055,.012,-.055,-.012)*uGlitch.x*(1.+.5*sin(uGlitch.y*2.));
  if(dot(gh,gh)>1e-7){float g0=texture(uForeT,ua+gh.zw*k).a,g1=texture(uForeT,ua+gh.xy*k).a,air=1.-dots(.35,turn(p,.35)*150.);B=mix(B,uNeonB,g0*air);B=mix(B,uNeonA,g1*air);}
  // 伸出画框的那一截只到画边为止，画外头没有他
  vec2 rim=min(ua,1.-ua)*uWin.zw*uAsp;F.a*=keepA*max(hole,smoothstep(0.,px,min(rim.x,rim.y)));
  vec3 page=mix(uPaper,B,hole);
- vec4 r=vec4(page*frame,max(frame,uDrop>0.?.8*smoothstep(0.,px*1.5,out_):0.));r=vec4(mix(r.rgb,F.rgb,F.a),max(r.a,F.a));if(uHand.x>1.5)r=H+r*(1.-H.a); // 弹在上头的小格，身后一块硬邦邦的影子
+ vec4 r=vec4(page*frame,max(frame,uDrop>0.?.8*smoothstep(0.,px*1.5,out_):0.));r=vec4(mix(r.rgb,F.rgb,F.a),max(r.a,F.a));r=X+r*(1.-X.a);if(uHand.x>1.5)r=H+r*(1.-H.a); // 弹在上头的小格，身后一块硬邦邦的影子
+#ifdef SHARDS
+ // 碎镜的断口：玻璃是有厚度的。迎光的边露一道冰白，背光的边是深蓝，上头几道划痕，里头再勾一道墨
+ if(uBevel>0.){float d=in_-uLine,lit=dot(side_,vec2(.55,.83)),w=uBevel*(lit>0.?1.:.45)*(.75+.5*noise(vec2(along*5.,side_.x*9.))),m=smoothstep(0.,px*1.5,d)*smoothstep(w+px,w-px,d),nick=step(.8,noise(vec2(along*330.+d*260.,side_.y*31.)))*step(noise(vec2(along*90.,3.))*w*1.3,d);vec2 rim_=min(p,uAsp-p);m*=step(.014,min(rim_.x,rim_.y));
+  vec3 g=lit>0.?mix(vec3(.92,.96,1.),uNeonB*.5+.5,step(.62,noise(vec2(along*7.,side_.y*17.)))):vec3(.12,.12,.36);g=mix(g,vec3(.04,.02,.09),nick*(lit>0.?1.:.0));float ink_=smoothstep(.0017+px,.0017-px,abs(d-w))*step(.014,min(rim_.x,rim_.y));
+  r.rgb=mix(r.rgb,g,m*r.a);r.rgb=mix(r.rgb,vec3(.04,.02,.09),ink_*r.a);}
+#endif
  // 一版一版印上去：黄、红、蓝，三遍滚完颜色才齐
  if(uPlate.z<1.5){vec2 u=p/uAsp;vec3 w=(uWipe>.5?vec3(u.x):vec3(u.x,1.-u.x,u.x))*.88+vec3(.12)*u.y,k=clamp((uPlate-w)/.09,0.,1.);vec2 h=turn(p,.35)*95.;vec3 on=step(.5,vec3(dots(k.x,h),dots(k.y,h),dots(k.z,h)));
   vec4 P=textureLod(uPic,u,0.);vec3 s=P.rgb;if(on.x>.5){s=vec3(.985,.965,.93);s.b*=r.b;if(on.y>.5)s.g*=r.g;if(on.z>.5)s.r*=r.r;if(on.x*on.y*on.z>.5)s=r.rgb;}
@@ -366,7 +407,7 @@ void main(){float r=texture(uSoft,U+vec2(uPx.x,0.)).a-texture(uSoft,U-vec2(uPx.x
   /** 有透明的画垫上底色 */
   const solid = kit.pics[0].open && make(`${V}uniform sampler2D uPic;uniform vec3 uPage;void main(){vec4 p=textureLod(uPic,U,0.);o=vec4(mix(uPage,p.rgb,p.a),1.);}`);
 
-  const all = { solid, tensor, flow, calm, across, along, guide, relief, hole, plate, edge, cel, burst, echo, cosmic, card, spray, show };
+  const all = { solid, tensor, flow, calm, copy, glide, carve, across, along, guide, relief, trim, hole, plate, edge, cel, burst, echo, cosmic, card, spray, show };
   const done = await Promise.all(Object.values(all));
   return Object.fromEntries(Object.keys(all).map((k, i) => [k, done[i]]));
 };

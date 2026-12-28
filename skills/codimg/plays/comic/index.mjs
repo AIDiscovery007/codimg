@@ -34,7 +34,7 @@ const CLIPS = {
 const HEARD = {
   ...{ tear: ['tear'], pencil: ['pencil', 'spray'], flip: ['page'] },
   ...{ sweep: ['heavy'], blinds: ['blind'], pulse: ['lamp'] },
-  ...{ spray: ['spray'], burst: ['blast'], echo: ['flap'], dash: ['heavy'], cosmic: ['fire'] },
+  ...{ spray: ['spray'], burst: ['blast'], echo: ['flap'], dash: ['heavy'], cosmic: ['fire'], splinter: ['glass'], drops: ['drop', 'pour'] },
   ...{ words: ['slap'], doodle: ['pencil'], stickers: ['slap'] },
   ...{ strips: ['slap'], insets: ['slap'], grid: ['slap', 'click'], shards: ['glass'] },
   ...{ flash: ['click'], collage: ['tear', 'slap'], wash: ['drop', 'pour'], sketch: ['pencil'] },
@@ -44,10 +44,10 @@ const HEARD = {
 export default {
   order: 17,
   name: '破格',
-  line: '画变成一格会动的漫画：明暗换成网点和排线，几块版故意没套准，主角一秒只画十二张、镜头却是滑的，他还走出画框。怎么开场、身后闹什么、怎么分格、换到哪个世界，每次抽一套，张张不一样；点一下，墨一扫，还是原来那张画',
+  line: '画变成一格会动的漫画：明暗换成网点和排线，几块版故意没套准，主角一秒只画十二张、镜头却是滑的，他还走出画框，碎玻璃和水滴从他身前身后飞过去。怎么开场、身后闹什么、怎么分格、换到哪个世界，每次抽一套，张张不一样；点一下，墨一扫，还是原来那张画',
   suits: '有主角、有前后层次的最好：人物、动物、车、街景；没有主角的风景、logo 也行',
   takes: [1, 1],
-  files: ['comic/look.js', 'comic/acts.js', 'comic/cells.js', 'comic/hand.js'],
+  files: ['comic/look.js', 'comic/acts.js', 'comic/cells.js', 'comic/hand.js', 'comic/bits.js'],
   sounds: [], // 不收声音表：哪张画都只出这套把戏自己的声音
   look: '四段戏各看一眼，是哪几样见上面「抽到」那一行。身后的该在他身后，盖在他身上的没挡住脸，凑近看的几格拍得到脸',
   words: {
@@ -91,7 +91,7 @@ export default {
     const F2 = frame(S, C);
     // 抽一副牌。没有主角的画，没有谁可以往前冲；主角不是人、不是一样东西的，也不错开影子
     const seed = s.seed || next();
-    const deck = draw(seed, { want, not, fit: (k) => !(k === 'echo' && !C.figure) && !(k === 'dash' && F2.scene) });
+    const deck = draw(seed, { want, not, fit: (k) => !(['echo', 'jump', 'charge'].includes(k) && !C.figure) && !(k === 'dash' && F2.scene) });
     note(`抽到第 ${seed} 副：${spell(deck)}`);
     const left = want.filter((k) => !Object.values(deck).flat().includes(k));
     if (left.length) note(`⚠ ${left.join('、')} 没排上：身后一次放两样，别的位子都只放一样，写在前头的先占`);

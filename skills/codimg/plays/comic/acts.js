@@ -24,7 +24,7 @@ const comicActs = (kit, spec, aw, ah) => {
   /* ── 一轮怎么排 ── 二十四拍：头三拍照灯，然后四段戏，一段四拍，正好是镜头换一个机位的工夫；最后收一下，歇几拍 */
   const FROM = 4; // 第一轮从第几拍起
   const LOOP = 24;
-  const KIND = { sweep: 'light', blinds: 'light', pulse: 'light', spray: 'back', burst: 'back', echo: 'back', dash: 'back', cosmic: 'back', strips: 'cells', insets: 'cells', grid: 'cells', shards: 'cells', flash: 'place', collage: 'place', wash: 'place', sketch: 'place', glitch: 'last', cards: 'last' };
+  const KIND = { sweep: 'light', blinds: 'light', pulse: 'light', spray: 'back', burst: 'back', echo: 'back', dash: 'back', cosmic: 'back', splinter: 'back', drops: 'back', strips: 'cells', insets: 'cells', grid: 'cells', shards: 'cells', flash: 'place', collage: 'place', wash: 'place', sketch: 'place', glitch: 'last', cards: 'last' };
   const JUMPY = ['pulse', 'flash', 'glitch', 'cards']; // 一下一下换颜色、忽明忽暗的，怕晕的人面前不演
   const PLAN = [[deck.light, 0, 3], ...deck.acts.map((k, i) => [k, 3 + i * 4, i < 3 ? 7 + i * 4 : 18.5]), [deck.last, 18.5, 19.7]].filter(([k]) => k && !(kit.calm && JUMPY.includes(k)));
   /** 每样东西在自己那段里什么时候有动静：[第几拍, 响哪一声, 左右, 第几回, 整页晃多少]。有动静，镜头就往前顿一下 */
@@ -37,6 +37,8 @@ const comicActs = (kit, spec, aw, ah) => {
     echo: [...[0.02, 0.2, 0.42, 0.72].map((t, i) => [t, 'stamp', i * 0.25 - 0.4, i, i ? 0 : 0.005]), ...[2.02, 2.2, 2.42, 2.72].map((t, i) => [t, 'stamp', 0, i + 1, i ? 0 : 0.005])],
     cosmic: [[0.02, 'surge', 0, 0, 0.006], [2, 'surge', 0, 1, 0.004]],
     dash: [[0.02, 'rush', -0.6, 0, 0.004], [2, 'rush', 0.6, 1, 0.004]],
+    splinter: [[0.02, 'smash', 0, 0, 0.012], [2, 'turn', 0, 0, 0.005], [3.2, 'fly', 0, 0]],
+    drops: [[0.02, 'gush', -0.4, 0, 0.005], [0.75, 'drip', 0.3, 0], [1.1, 'drip', -0.4, 1], [1.5, 'drip', 0.1, 2], [2.02, 'gush', 0.4, 1, 0.005], [2.8, 'drip', -0.2, 1], [3.15, 'drip', 0.4, 2]],
     strips: [[0.2, 'slap', -0.4, 0, 0.008], [1.2, 'slap', 0, 1, 0.008], [2.2, 'slap', 0.4, 2, 0.008], [3.75, 'fly', 0, 0]],
     grid: [...[0.02, 0.24, 0.46, 0.68, 0.9, 1.1].map((t, i) => [t, 'stick', (i % 3) * 0.4 - 0.4, i, i ? 0 : 0.005]), ...[2, 2.5, 3].map((t, i) => [t, 'click', 0, i, 0.004])],
     insets: [0.2, 1, 1.75, 2.5].map((t, i) => [t, 'slap', (i % 2) * 0.8 - 0.4, i % 3, 0.006]),
@@ -92,6 +94,39 @@ const comicActs = (kit, spec, aw, ah) => {
     const [p, q] = [stance(i - 1), stance(i)];
     return q.map((v, k) => mix(p[k], v, t));
   };
+  /** 他自己跳：背景一动不动，只有他一张张地挪，一秒二十四张，五张换一个落点。先乱后稳：一段戏开头跳得最凶，一拍多就站住。
+      charge 是先左右晃几下，定住，临了朝镜头猛冲过来，越冲越快。返回 [横, 竖, 放大多少] */
+  const hop = (T, end) => {
+    const still = [0, 0, 1];
+    const n = Math.floor(T * 24 + 1e-6); // 第几张
+    const b = n / 24 / BEAT;
+    if (kit.calm || !deck.gait || deck.gait === 'steady' || b < FROM || b >= end) return still;
+    const c = (b - FROM) % LOOP;
+    const [k, from, to] = PLAN.find(([, from, to]) => c >= from && c < to) || [];
+    if (!k || !['back', 'light'].includes(KIND[k]) || JUMPY.includes(k)) return still; // 别的段落自己就在换样子，他再跳就晃眼了（用量闪.mjs 量过）
+    const [s, len] = [c - from, to - from];
+    const much = k === 'dash' ? 0.3 : KIND[k] === 'back' ? 1 : 0.65; // 速度线本来就快，跟着少跳一点
+    if (deck.gait === 'jump') {
+      let A = 0.024 * Math.exp(-s * 1.15);
+      if (KIND[k] === 'back' && s >= 2) A = Math.max(A, 0.015 * Math.exp(-(s - 2) * 1.6));
+      if (A < 0.0035) return still;
+      // 五张换一个落点，头一张就挪过去大半，后面几张收住。每张都反着弹会一秒来回闪十二次，边线扫过的地方刺眼（用量闪.mjs 量过）
+      const i = Math.floor((s * BEAT * 24 + 1e-6) / 5);
+      const spot = (k) => {
+        if (k < 0) return [0, 0];
+        const a = dice(from, 34) * Math.PI + side(k, 36) * 0.6;
+        const r = (0.7 + 0.3 * dice(k, 35)) * (k % 2 ? 1 : -1);
+        return [Math.cos(a) * r, Math.sin(a) * r * 0.7];
+      };
+      const t = [0.55, 0.8, 0.93, 1, 1][Math.floor(s * BEAT * 24 + 1e-6) % 5];
+      const [p, q] = [spot(i - 1), spot(i)];
+      return [mix(p[0], q[0], t) * A * much, mix(p[1], q[1], t) * A * much, 1];
+    }
+    const m = Math.floor(s * BEAT * 12); // 晃是一秒十二张
+    const sway = m < 7 ? [1, -0.9, 0.95, -0.7, 0.45, -0.3, 0.12][m] * 0.021 * much : 0;
+    const go = KIND[k] === 'back' && !spec.scene ? clamp((s - len + 1.15) / 1.15) : 0;
+    return [sway * (dice(from, 38) > 0.5 ? 1 : -1), 0, 1 + 0.4 * go ** 3];
+  };
   /** 有东西砸下来，整页跟着晃一下。since 是砸下来以后过了几拍 */
   const jolt = (since, much) => (since < 0 || since > 0.6 || kit.calm ? 0 : much * Math.exp(-since * 6) * Math.cos(since * 8 * Math.PI));
 
@@ -114,6 +149,7 @@ const comicActs = (kit, spec, aw, ah) => {
     during,
     sets,
     PAGES,
+    hop,
     /** T 秒时的样子；end 是第几拍收场（没有就一直演） */
     at(T, end = 1e9) {
       const b = T / BEAT;
@@ -164,7 +200,8 @@ const comicActs = (kit, spec, aw, ah) => {
           if (much) S.jolt += jolt(since, much);
         }
       }
-      if (S.back && deck.hand) S.hand = { ...S.back, k: deck.hand, by: S.back.k };
+      const thick = (k) => k === 'splinter' || k === 'drops'; // 半空里已经有东西在飞，就别再贴一层，除非另一段也是
+      if (S.back && deck.hand && (deck.hand === 'words' || !thick(S.back.k) || deck.back.every(thick))) S.hand = { ...S.back, k: deck.hand, by: S.back.k };
       if (S.place?.k === 'sketch') S.hand = { ...S.place, k: 'notes' };
       if (!kit.calm) S.cam[3] += 0.03 * kick;
       if (S.place?.k === 'flash') S.set = S.place.t >= 0.5 && S.place.t < 2.5 ? sets[(Math.floor(S.place.t * 2 - 1) + r * 4) % sets.length] : 0;

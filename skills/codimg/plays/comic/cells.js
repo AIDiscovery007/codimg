@@ -142,7 +142,7 @@ const comicCells = (kit, spec, acts, aw, ah, open) => {
       const [p, v] = [view(k - 1), view(k)];
       const [x, y, zoom, turn] = v.map((n, j) => mix(p[j], n, f));
       const own = (face && k % 2 === 0) || (!look && (i + k + round) % 3 === 0) || t < 0.12 || t > 3.1; // 总有几块是原来的颜色
-      return { quad: q, mid, half, zoom, at: [x, y], turn, on: t < 3.6, set: own ? 0 : pick(i + k), cam: [0, 0, 0.1], push: 1, gap, size: 1 };
+      return { quad: q, mid, half, zoom, at: [x, y], turn, on: t < 3.6, set: own ? 0 : pick(i + k), cam: [0, 0, 0.1], push: 1, gap, size: 1, bevel: gap * 1.25 };
     });
   };
 

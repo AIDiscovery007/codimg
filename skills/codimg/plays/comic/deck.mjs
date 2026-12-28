@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const SLOT = { open: '开场', light: '灯光', back: '身后', hand: '手画', cells: '分格', place: '换世界', last: '收尾', frame: '画框', screen: '网点' };
+export const SLOT = { open: '开场', gait: '身法', light: '灯光', back: '身后', hand: '手画', cells: '分格', place: '换世界', last: '收尾', frame: '画框', screen: '网点' };
 export const POOL = {
   open: { plates: '三版滚印', tear: '撕开', pencil: '铅笔稿', flip: '翻页' },
+  gait: { jump: '一张张跳', charge: '先晃后冲', steady: '稳着' },
   light: { sweep: '一道光扫过', blinds: '百叶窗', pulse: '两盏灯轮着亮' },
-  back: { spray: '喷漆', burst: '炸开', echo: '一串重影', dash: '速度线', cosmic: '黑点能量' },
+  back: { spray: '喷漆', burst: '炸开', echo: '一串重影', dash: '速度线', cosmic: '黑点能量', splinter: '飞碎片', drops: '水滴' },
   hand: { words: '拟声大字', doodle: '涂鸦', stickers: '贴纸' },
   cells: { strips: '三格斜条', insets: '小格弹出', grid: '同一格印几遍', shards: '碎镜' },
   place: { flash: '半拍换一套颜色', collage: '撕纸拼贴', wash: '水彩', sketch: '羊皮纸手稿' },

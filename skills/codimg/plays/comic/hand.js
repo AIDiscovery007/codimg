@@ -91,7 +91,7 @@ const comicHand = (kit, spec, acts, aw, ah, open) => {
   };
 
   // 喊什么，跟着身后那一样走
-  const SAY = { spray: ['SPLAT', 'PSSH'], burst: ['BOOM', 'KABOOM', 'KRAK'], echo: ['BAM', 'WHAM', 'POW'], dash: ['ZOOM', 'WHOOSH', 'VROOM'], cosmic: ['ZAP', 'KRAKOOM', 'BZZT'] };
+  const SAY = { spray: ['SPLAT', 'PSSH'], burst: ['BOOM', 'KABOOM', 'KRAK'], echo: ['BAM', 'WHAM', 'POW'], dash: ['ZOOM', 'WHOOSH', 'VROOM'], cosmic: ['ZAP', 'KRAKOOM', 'BZZT'], splinter: ['KRASH', 'SHING', 'KRAK'], drops: ['SPLASH', 'SPLOSH', 'DRIP'] };
   const line = (s) => {
     let x = 0;
     const list = [...s].map((k) => ((x += x ? 0.9 : 0), [k, x, ((x += glyph[k].w), 0)]));
@@ -137,7 +137,7 @@ const comicHand = (kit, spec, acts, aw, ah, open) => {
     const s = all[Math.floor(dice(seed, 11) * all.length)];
     const { x, y, a, k, top } = seat(s, seed);
     const { list, w } = line(s);
-    const warm = (round + (t >= 2 && (by === 'burst' || by === 'echo') ? 1 : 0)) % 2 === 0; // 身后是热的，字就用冷的
+    const warm = by !== 'drops' && (round + (t >= 2 && (by === 'burst' || by === 'echo') ? 1 : 0)) % 2 === 0; // 身后是热的，字就用冷的；水滴多半是冷的，字用热的
     const [p, q] = warm ? [COLD, PAPER] : [YELLOW, HOT];
     const boil = Math.floor(tick / 2) % 97;
     const leave = ease((t - len + 0.3) / 0.3);
@@ -265,8 +265,8 @@ const comicHand = (kit, spec, acts, aw, ah, open) => {
     const pen = (i) => paint[(i + turn) % 4];
     const go = (i, long = 0.5) => clamp((t - 0.25 - i * 0.16) / long) * (1 - gone);
     // 头上：放得下就画一顶王冠，放不下画几道惊叹的线
-    const w = crest.w;
-    if (crest.y + M > w * 0.85) mark('crown', { x: crest.x, y: crest.y - w * 0.42, w, a: side(seed, 32) * 0.16, fat: 0.0105, colour: YELLOW, go: go(0, 0.7) }, jig);
+    const w = Math.min(crest.w, (crest.y + M) / 1.12);
+    if (w > crest.w * 0.55) mark('crown', { x: crest.x, y: crest.y - w * 0.6, w, a: side(seed, 32) * 0.16, fat: 0.0105, colour: YELLOW, go: go(0, 0.7) }, jig);
     g.lineCap = 'round';
     const kinds = Object.keys(MARKS).slice(1).sort((a, b) => dice(seed, a.charCodeAt(0), a.charCodeAt(1), 33) - dice(seed, b.charCodeAt(0), b.charCodeAt(1), 33));
     spotsOf(seed, 9, 0.05).forEach(([x, y], i) => mark(kinds[i % kinds.length], { x, y, w: 0.085 + 0.05 * dice(seed, i, 34), a: side(seed, i, 35) * 0.45, fat: 0.0075 + 0.003 * dice(seed, i, 36), colour: pen(i), go: go(i + 1) }, jig));

@@ -21,6 +21,12 @@ codimgStage(async (kit) => {
   const frames = comicCells(kit, spec, acts, aw, ah, open);
   const hand = comicHand(kit, spec, acts, aw, ah, open);
   let ink = null; // 手画的那一层
+  // 画缩成一小张，记着哪儿大概是什么颜色、是不是他：碎玻璃和水滴要看
+  const small = [24, 24];
+  let tint = null;
+  const below = (u, v) => ((i) => [tint[i] / 255, tint[i + 1] / 255, tint[i + 2] / 255, open(u * aw, v * ah) ? 0 : 1])((Math.floor(v * small[1]) * small[0] + Math.floor(u * small[0])) * 4);
+  const bits = comicBits(kit, spec, acts, aw, ah, below);
+  let flying = null; // 飞过去的东西，身后一张、身前一张
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const page = rgb(pic.bg);
   let under = null;
@@ -58,12 +64,12 @@ codimgStage(async (kit) => {
     gl.disable(gl.BLEND);
     const k = clamp(Math.max(kit.view.w, kit.view.h), 900, kit.low ? 1400 : 2000);
     const sheet = (n, o) => kit.target(aw * n, ah * n, o);
-    S ||= { t: sheet(4, F16), f: sheet(4, F16), a: sheet(4), b: sheet(4), d: sheet(4, F16), i: sheet(4, F16), g: kit.target(gw, gh, { filter: 'nearest' }), r: sheet(1400), h: sheet(1024, F16), p: sheet(1024), e: sheet(700) };
+    S ||= { t: sheet(4, F16), f: sheet(4, F16), a: sheet(4), b: sheet(4), c: sheet(4), d: sheet(4, F16), i: sheet(4, F16), g: kit.target(gw, gh, { filter: 'nearest' }), r: sheet(1400), q: sheet(1400), h: sheet(4, F16), p: sheet(4), o: sheet(700), m: kit.target(...small), w: sheet(350, F16), v: sheet(350, F16), e: sheet(700) };
     const px = [1 / (aw * k), 1 / (ah * k)];
     const unit = k / 1000; // 半径都按长边一千像素说
     const run = (T, f, v) => (T.bind(), f(v), T);
     for (const T of [S.t, S.f]) T.size((aw * k) / 2, (ah * k) / 2);
-    for (const T of [S.a, S.b, S.d, S.i]) T.size(aw * k, ah * k);
+    for (const T of [S.a, S.b, S.d, S.i, S.h, S.p]) T.size(aw * k, ah * k);
     run(S.t, L.tensor, { uPic: base, uPx: px });
     run(S.f, L.flow, { uT: kit.soften(S.t, S.t.w, S.t.h, 2, 'tensor', 'rgba16f') });
     let from = base;
@@ -74,13 +80,34 @@ codimgStage(async (kit) => {
     }
     run(S.d, L.across, { uPic: S.a, uFlow: S.f, uPx: px, uFat: 1.15 * unit, uRho: 0.985 });
     run(S.i, L.along, { uPic: S.d, uFlow: S.f, uPx: px, uR: 5 * unit });
+    // 墨线已经从细处描下来了，色块再大胆些：边顺成弧、切成一刀，像拿笔一块块铺的
+    const cut = (T, f, w, h, n, r) => {
+      const near = [1 / w, 1 / h];
+      S.c.size(w, h);
+      for (let i = 0; i < n; i++) {
+        run(S.c, L.glide, { uPic: T, uFlow: f, uPx: near, uR: 8 * r });
+        run(T, L.carve, { uPic: S.c, uFlow: f, uPx: near, uR: 2.4 * r });
+      }
+    };
+    cut(S.a, S.f, aw * k, ah * k, 2, unit);
     run(S.g, L.guide, { uPic: base, uCell: [1 / gw, 1 / gh] });
-    run(S.r, L.relief, { uPic: base, uGuide: S.g, uLand: landT, uGrid: [gw, gh] });
+    run(S.q, L.relief, { uPic: base, uGuide: S.g, uLand: landT, uGrid: [gw, gh] });
+    run(S.r, L.trim, { uRaw: S.q, uSoft: kit.soften(S.q, S.q.w, S.q.h, 1, 'trim') });
     run(S.h, L.hole, { uPic: base, uRelief: S.r, uGap: [0.011 / aw, 0.011 / ah] });
     const veil = [3, 5, 7, 9].map((n) => kit.soften(S.h, S.h.w, S.h.h, n, 'veil' + n, 'rgba16f'));
     run(S.p, L.plate, { uPic: S.h, uA: veil[0], uB: veil[1], uC: veil[2], uD: veil[3] });
+    S.form = kit.soften(S.r, S.r.w, S.r.h, 3, 'form'); // 起伏抹顺了再照灯，光的边才是一条弧
     S.soft = kit.soften(S.a, S.a.w, S.a.h, 6, 'soft');
-    S.blob = kit.soften(S.p, S.p.w, S.p.h, 3, 'blob');
+    cut(S.p, S.f, aw * k, ah * k, 2, unit);
+    // 远处只留大块：缩小了糊开再切，切出来的块又大又利落
+    run(S.o, L.copy, { uPic: kit.soften(S.p, S.p.w, S.p.h, 3, 'blob') });
+    run(S.w, L.tensor, { uPic: S.o, uPx: [1 / S.o.w, 1 / S.o.h] });
+    run(S.v, L.flow, { uT: kit.soften(S.w, S.w.w, S.w.h, 2, 'broad', 'rgba16f') });
+    cut(S.o, S.v, S.o.w, S.o.h, 4, 1);
+    S.blob = S.o;
+    run(S.m.size(...small), L.copy, { uPic: S.o });
+    tint = new Uint8Array(small[0] * small[1] * 4);
+    gl.readPixels(0, 0, ...small, gl.RGBA, gl.UNSIGNED_BYTE, tint);
     run(S.e, L.edge, { uSoft: kit.soften(S.r, S.r.w, S.r.h, 4, 'edge'), uWide: kit.soften(S.r, S.r.w, S.r.h, 6, 'wide'), uPx: [0.004 / aw, 0.004 / ah] });
   };
   survey();
@@ -176,8 +203,8 @@ codimgStage(async (kit) => {
       return;
     }
     const way = WAY[set].slice();
-    way[0] *= zoom ** 0.45;
-    const look = { uWin: win, uSoft: S.soft, uBlob: S.blob, uInk: S.i, uRelief: S.r, uEdge: S.e, uInks: inks, uDeep: deepT, uFam: fam, uMany: spec.fam.length, uTone: spec.tone, uLift: lift, uTick: tick, uSet: set, uStar: spec.star, uHaze: spec.haze, uWay: way, uLampA: now.lampA, uLampB: now.lampB, uReach: [reach(now.lampA, win, 0.15), reach(now.lampB, win, 0.17)], uNeonA: spec.neon[0], uNeonB: spec.neon[1], uBar: now.bar || [0, 0, 0, 0], uDash: gust(now.back), ...place(now) };
+    way[0] = Math.min(way[0] * zoom ** 0.45, w / (win[2] * aw) / 5.5); // 屏幕小的时候点子别小过五六个像素，不然糊成一片灰
+    const look = { uWin: win, uSoft: S.soft, uBlob: S.blob, uInk: S.i, uRelief: S.r, uForm: S.form, uEdge: S.e, uInks: inks, uDeep: deepT, uFam: fam, uMany: spec.fam.length, uTone: spec.tone, uLift: lift, uTick: tick, uSet: set, uStar: spec.star, uHaze: spec.haze, uWay: way, uLampA: now.lampA, uLampB: now.lampB, uReach: [reach(now.lampA, win, 0.15), reach(now.lampB, win, 0.17)], uNeonA: spec.neon[0], uNeonB: spec.neon[1], uBar: now.bar || [0, 0, 0, 0], uDash: gust(now.back), ...place(now) };
     P.back.bind();
     L.cel({ ...look, uCalm: S.p, uLayer: 0 });
     if (back) BACK[back.k]?.(P, back, { uWin: win, uDeep: deepT, uWall: spec.wall, uGround: 0.09, uTick: tick, uDot: way[0] });
@@ -291,9 +318,9 @@ codimgStage(async (kit) => {
     const n = [dy / l, -dx / l]; // 顺时针走，外面在左手边
     return [n[0], n[1], n[0] * x + n[1] * y - gap];
   }).flat();
-  const put = (P, { quad, gap = 0, mid, at, cam, off, line, drop = 0, pop = [0, 0, 0, 0], step = [0, 0], swing = 0, bend = 0, ghost = [0, 0, 0, 0], glitch, plate = [9, 9, 9], wipe = 0, shade = 1, drawn = 0, flat = 0, fold = 0, rent = [0, 0, 0, 0], tick }) => {
+  const put = (P, { quad, gap = 0, mid, at, cam, off, line, drop = 0, pop = [0, 0, 0, 0], step = [0, 0], swing = 0, bend = 0, ghost = [0, 0, 0, 0], glitch, plate = [9, 9, 9], wipe = 0, shade = 1, drawn = 0, flat = 0, fold = 0, rent = [0, 0, 0, 0], hop = [0, 0, 1], bit = 0, bevel = 0, tick }) => {
     const V = kit.view;
-    L.show({ uBackT: P.back, uForeT: P.fore, uAltT: alt || P.fore, uPic: base, uDeep: deepT, uBox: [V.x, V.y, V.w, V.h], uRes: [kit.W, kit.H], uCam: cam.slice(0, 4), uTurn: cam[4], uMid: [...mid, ...at], uWin: P.win, uEdges: edges(quad, gap), uDrop: drop, uPop: [pop[1], pop[2], pop[3], pop[0]], uLine: line, uPaper: deck.frame === 'torn' ? PAPER : LINE, uNeonA: spec.neon[0], uNeonB: spec.neon[1], uOff: off, uStar: spec.star, uStep: step, uSwing: swing, uBend: bend, uGhost: ghost, uGlitch: glitch || [0, 0, 1, 0], uPlate: plate, uWipe: wipe, uTick: tick, uShade: shade, uFlat: flat, uFold: fold, uRent: rent, uRag: deck.frame === 'torn' && line ? 1 : 0, uHandT: ink || P.fore, uHand: [drawn, hand.M, spec.star * (drawn > 1 ? 1 : 0.55)] });
+    L.show({ uBackT: P.back, uForeT: P.fore, uAltT: alt || P.fore, uPic: base, uDeep: deepT, uBox: [V.x, V.y, V.w, V.h], uRes: [kit.W, kit.H], uCam: cam.slice(0, 4), uTurn: cam[4], uMid: [...mid, ...at], uWin: P.win, uEdges: edges(quad, gap), uDrop: drop, uPop: [pop[1], pop[2], pop[3], pop[0]], uLine: line, uPaper: deck.frame === 'torn' ? PAPER : LINE, uNeonA: spec.neon[0], uNeonB: spec.neon[1], uOff: off, uStar: spec.star, uStep: step, uSwing: swing, uBend: bend, uGhost: ghost, uGlitch: glitch || [0, 0, 1, 0], uPlate: plate, uWipe: wipe, uTick: tick, uShade: shade, uFlat: flat, uFold: fold, uRent: rent, uRag: deck.frame === 'torn' && line ? 1 : 0, uHop: [spec.spots[0][0] - aw / 2, spec.spots[0][1] - ah / 2, hop[2], 0], uBitA: flying ? flying[0] : P.fore, uBitB: flying ? flying[1] : P.fore, uBit: [bit, bits.M], uBevel: bevel, uThin: clamp(spec.spots[0][2] / 0.12, 0.65, 1), uHandT: ink || P.fore, uHand: [drawn, hand.M, spec.star * (drawn > 1 ? 1 : 0.55)] });
   };
 
   let on = 0; // 0 停在原画，1 在演
@@ -343,6 +370,14 @@ codimgStage(async (kit) => {
       if (i >= 0) return;
     }
     if (!n.cells || !frames.covered(n.cells)) print(slot(0), { win: [0, 0, 1, 1], w: V.w * cap, h: V.h * cap, set: n.cells?.k === 'insets' ? 1 : n.set, now: n, tick, back: n.back, last: n.last });
+    if (n.back && bits.has(n.back.k)) {
+      bits.draw(n.back, tick, Math.min(V.w / aw, kit.low ? 850 : 1300) * cap);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      const { width: w, height: h } = bits.pages[0];
+      if (flying?.[0].w !== w || flying[0].h !== h) (flying?.forEach((t) => t.drop()), (flying = bits.pages.map(() => kit.tex(w, h))));
+      flying.forEach((t, i) => t.put(bits.pages[i]));
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    }
     if (n.hand) {
       const top = hand.draw(n.hand, tick, Math.min(V.w / aw, 1500) * cap);
       if (ink?.w !== hand.cv.width || ink.h !== hand.cv.height) (ink?.drop(), (ink = kit.tex(hand.cv.width, hand.cv.height)));
@@ -375,6 +410,9 @@ codimgStage(async (kit) => {
     stamp: (pan, i) => (shot(says.flap, { gain: 0.5, pan, rate: 0.85 + i * 0.13 }), i || shot(says.drum, { gain: 0.45, rate: 1.05 })),
     surge: (_, i) => (shot(says.fire, { gain: i ? 0.6 : 0.95, rate: i ? 0.72 : 0.58 }), shot(says.drum, { gain: i ? 0.45 : 0.85, rate: i ? 0.85 : 0.66 })),
     rush: (pan, i) => (shot(says.heavy, { gain: 0.75, pan, at: 0.32, rate: i ? 1.2 : 1.05 }), shot(says.whoosh, { gain: 0.35, pan: -pan, rate: 0.8, wait: 0.12 })),
+    turn: () => (shot(says.glass, { gain: 0.45, dur: 0.22, rate: 1.4 }), shot(says.whoosh, { gain: 0.45, rate: 1.15 })),
+    gush: (pan, i) => (shot(says.pour, { gain: 0.5, pan, at: 0.4, dur: 1.1, rate: 1.15 - i * 0.1 }), shot(says.whoosh, { gain: 0.4, pan, rate: 1.1 }), shot(says.drum, { gain: 0.35, rate: 1.1 })),
+    drip: (pan, i) => shot(says.drop, { gain: 0.55, pan, rate: 1 + i * 0.13 }),
     // 纸、格子
     slap: (pan, i) => (shot(says.slap, { gain: 0.9, pan, at: 0.16, rate: 1 - i * 0.05 }), shot(says.drum, { gain: 0.4, pan, rate: 1.15 - i * 0.08, wait: 0.12 })),
     stick: (pan, i) => shot(says.slap, { gain: 0.55, pan, at: 0.2, rate: 1.12 + (i % 3) * 0.07 }),
@@ -487,18 +525,20 @@ codimgStage(async (kit) => {
         if (i >= 0 && f < 1) page_(i - 1, Math.max(1e-4, clamp(f) ** 1.4));
       } else if (!now.cells || !held.cells || !frames.covered(now.cells)) {
         const g = now.last?.k === 'glitch' ? now.last : null;
+        const leap = acts.hop(T, end);
         put(slot(0), {
           quad: box.map(([x, y]) => [x + j * 0.6, y + j + drop]), mid: [c[0] + j * 0.6, c[1] + j + drop], at: [c[0] + spec.lean[0] * live, c[1] + spec.lean[1] * live], cam, off: now.off * (now.place?.k === 'collage' || (b !== null && deck.open === 'pencil') ? 0.3 : 1), line: (deck.frame === 'torn' ? 0.011 : 0.0045) * live, pop: spec.pop, tick,
-          step: me.slice(0, 2), swing: me[2], bend: held.bend, ghost: [was, then].flatMap((g) => [0, 1].map((i) => (me[i] - g[i] - (i ? 0 : (g[2] - me[2]) * 0.2)) * 2.4)), shade: live * (now.place?.k === 'wash' || now.place?.k === 'sketch' ? 1 - clamp(Math.min(now.place.t, now.place.len - now.place.t) / 0.4) : 1),
+          step: [me[0] + leap[0], me[1] + leap[1]], hop: leap, bit: held.back && bits.has(held.back.k) && flying ? 1 : 0, swing: me[2], bend: held.bend, ghost: [was, then].flatMap((g) => [0, 1].map((i) => (me[i] - g[i] - (i ? 0 : (g[2] - me[2]) * 0.2)) * 2.4)), shade: live * (now.place?.k === 'wash' || now.place?.k === 'sketch' ? 1 - clamp(Math.min(now.place.t, now.place.len - now.place.t) / 0.4) : 1),
           glitch: g && [Math.min(1, (g.len - g.t) * 1.6), (Math.floor(T * 6) % 97) + 1, 1, spec.scene], plate: rolled || (wiped === null ? [9, 9, 9] : [wiped, wiped, wiped]), wipe: wiped === null && deck.open !== 'pencil' ? 0 : 1, rent: b !== null && deck.open === 'tear' ? [rent, 0.1 + 0.1 * clamp(b / 1.5), acts.ease((b - 1.55) / 1.15) ** 1.5 * aw * 0.75, 1] : undefined, drawn: held.hand && ink ? (ink.top ? 2 : 1) : 0, flat: held.back?.k === 'dash' ? gust(held.back)[3] : 0,
         });
       }
       if (now.cells && held.cells)
-        frames.at(now.cells).forEach((p, i) => {
+        // 碎镜每块换着看别处，挪得快：照印好的那一张摆，不然两张之间会看到印的范围外头去，拖出一道道条
+        frames.at(now.cells.k === 'shards' ? held.cells : now.cells).forEach((p, i) => {
           if (!p.on || !pool[1 + i]) return;
           const [dx, dy] = [j * 0.6, j];
           put(slot(1 + i), {
-            quad: p.quad.map(([x, y]) => [x + dx, y + dy]), gap: p.gap, mid: [p.mid[0] + dx, p.mid[1] + dy], at: p.at, tick, off: 0.008, line: 0.0045, drop: p.drop, shade: 1,
+            quad: p.quad.map(([x, y]) => [x + dx, y + dy]), gap: p.gap, bevel: p.bevel, mid: [p.mid[0] + dx, p.mid[1] + dy], at: p.at, tick, off: 0.008, line: 0.0045, drop: p.drop, shade: 1,
             cam: [p.cam[0] - tug[0] * 0.03, p.cam[1] - tug[1] * 0.03, p.cam[2], p.zoom * p.push * p.size, p.turn],
           });
         });
