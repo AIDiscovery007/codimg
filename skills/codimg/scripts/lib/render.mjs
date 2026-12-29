@@ -1,11 +1,10 @@
 // 在 Node 里直接用播放器的光栅器出图（不需要浏览器），大图按条带分给多个线程
-import fs from 'node:fs';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-const src = fs.readFileSync(new URL('../../assets/player.js', import.meta.url), 'utf8');
-export const player = new Function(src + ';return{codimgParse,codimgRaster,codimgPath,codimgLayer,codimgGrain,codimgTone,codimgLift,codimgFilm}')();
+import * as player from '../../assets/player.mjs';
+export { player };
 export const unpack = (b64) => player.codimgParse(new Uint8Array(zlib.inflateRawSync(Buffer.from(b64, 'base64'))));
 const bare = (art, grain) => (grain ? art : { ...art, grain: null }); // 不带颗粒的画面，给自检用
 if (!isMainThread && workerData?.codimgRender) {

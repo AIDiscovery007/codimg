@@ -5,8 +5,13 @@ import zlib from 'node:zlib';
 import { player, unpack } from './render.mjs';
 import { cleanSVG } from './clean.mjs';
 const asset = (n) => fs.readFileSync(new URL('../../assets/' + n, import.meta.url), 'utf8');
+/** 几份代码 Node 和网页都要用：Node 直接 import，写进网页时去掉末尾那行 export */
+export const inline = (code) => code.replace(/^export \{[^}]*\};\n?/m, '');
 /** 播放器代码：画里没有颗粒，就不带生成颗粒的那一段 */
-export const playerFor = (data) => (unpack(data).grain ? asset('player.js') : asset('player.js').replace(/\/\* >>> [\s\S]*?\/\* <<< \*\/\n/, ''));
+export const playerFor = (data) => {
+  const code = inline(asset('player.mjs'));
+  return unpack(data).grain ? code : code.replace(/\/\* >>> [\s\S]*?\/\* <<< \*\/\n/, '');
+};
 /** 往矢量数据的开头添几样：颗粒的参数 grain；缩小了再描的，原来多大 from。网页、大图、模块、动态版都从这里读 */
 export function jot(data, more) {
   const raw = zlib.inflateRawSync(Buffer.from(data, 'base64'));
@@ -26,18 +31,43 @@ export const sameFile = (a, b) => {
   }
 };
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-export const toHTML = (data, { title = 'codimg', bg = '#14161a' } = {}) => {
-  const v = { title: esc(title), bg, data: data.replace(/(.{4000})/g, '$1\n'), player: playerFor(data) };
+// 写进网页和模块的东西都先过一遍，免得标题、层名、底色里夹着的字符跑出自己的位置，变成会执行的代码
+/** 写进 JS 代码里的值 */
+export const js = (v) => JSON.stringify(v).replace(/[<\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+/** 画面数据：只能是 base64。每 4000 字换一行 */
+const lump = (t) => {
+  if (/[^\w+/=\s-]/.test(t)) throw new Error('画面数据坏了：里面有不该有的字符');
+  return t.replace(/(.{4000})/g, '$1\n');
+};
+/** 底色：任何 CSS 颜色写法都行，别的不行 */
+const paint = (c) => {
+  if (!/^(#[\da-f]{3,8}|[a-z]+|[a-z]+\([\w\s.,%/+-]*\))$/i.test(String(c).trim())) throw new Error(`底色要写成 CSS 颜色，例如 '#14161a'，收到「${c}」`);
+  return String(c).trim();
+};
+/** 角落那行 made with codimg：只在单独打开的网页上，?ui=0 嵌进别处、大图、录像、模块里都没有；不要就是 credit: false。深底用浅字，浅底用深字 */
+export const made = (bg, credit = true) => {
+  if (credit === false) return '';
+  const c = /^#[\da-f]{6}/i.test(bg) ? [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16)) : [0, 0, 0];
+  const [ink, halo] = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1 > 140 ? ['#2b2622', '255,255,255'] : ['#fff', '0,0,0'];
+  return `<style>#made{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));padding:6px;font:500 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.02em;color:${ink};text-shadow:0 0 6px rgba(${halo},.55);text-decoration:none;opacity:.5;-webkit-tap-highlight-color:transparent}#made:hover,#made:focus-visible{opacity:1}@media (max-width:700px){#made{bottom:auto;top:max(8px,env(safe-area-inset-top))}}</style>
+    <a id="made" href="https://codimg.dev" target="_blank" rel="noopener">made with codimg</a>
+    <script>if (/[?&]ui=0/.test(location.search)) document.getElementById('made').remove()</script>`;
+};
+/** 做完网页说的那一句 */
+export const MADE = '角落有一行小字 made with codimg，点开是 codimg.dev；交付时说一声，不要就加 --no-credit 再跑一次';
+export const toHTML = (data, { title = 'codimg', bg = '#14161a', credit } = {}) => {
+  const v = { title: esc(title), bg: paint(bg), data: lump(data), player: playerFor(data), made: made(bg, credit) };
   return asset('viewer.html').replace(/\{\{(\w+)\}\}/g, (_, k) => v[k]);
 };
 /** 分层动态版页面 */
-export const toScene = (data, layerBytes, spec, { title = 'codimg', bg = '#14161a' } = {}) => {
+export const toScene = (data, layerBytes, spec, { title = 'codimg', bg = '#14161a', credit } = {}) => {
   const v = {
+    made: made(bg, credit),
     title: esc(title),
-    bg,
-    data: data.replace(/(.{4000})/g, '$1\n'),
-    layers: layerBytes.replace(/(.{4000})/g, '$1\n'),
-    spec: JSON.stringify(spec).replace(/</g, '\\u003c'),
+    bg: paint(bg),
+    data: lump(data),
+    layers: lump(layerBytes),
+    spec: js(spec),
     player: playerFor(data),
     scene: asset('scene.js'),
   };
@@ -46,8 +76,7 @@ export const toScene = (data, layerBytes, spec, { title = 'codimg', bg = '#14161
 /** ES 模块：嵌进现有网页 / React / Vue / Three.js 用。layerBytes 有值时可按层取画面，再有 spec 就能放分层动态版 */
 export function toModule(data, { title = 'codimg', layerBytes = '', names = [], spec } = {}) {
   const { w, h } = unpack(data);
-  const wrap = (t) => t.replace(/(.{4000})/g, '$1\n');
-  return `// ${title.replace(/[\r\n]+/g, ' ')} —— codimg 生成：矢量数据 + 光栅器，不含位图，无依赖
+  return `// ${title.replace(/[\r\n\u2028\u2029<]+/g, ' ')} —— codimg 生成：矢量数据 + 光栅器，不含位图，无依赖
 // 嵌进网页：import { mount } from './art.js'; await mount(document.querySelector('#hero'));
 // 当贴图用：import { toCanvas } from './art.js'; new THREE.CanvasTexture(await toCanvas(2))${layerBytes ? '；第二个参数是层号，空白处透明' : ''}${
     spec
@@ -57,13 +86,13 @@ export function toModule(data, { title = 'codimg', layerBytes = '', names = [], 
   }
 ${playerFor(data)}${spec ? asset('scene.js') : ''}
 const DATA = \`
-${wrap(data)}
+${lump(data)}
 \`.trim();
-const LAYERS = \`${wrap(layerBytes)}\`;
+const LAYERS = \`${lump(layerBytes)}\`;
 let opened;
 const open = () => (opened ||= (async () => codimgPool(DATA, LAYERS ? await codimgInflate(LAYERS) : undefined))());
 export const size = { w: ${w}, h: ${h} };
-export const layers = ${JSON.stringify(names)};
+export const layers = ${js(names)};
 /** 画到一张新画布：scale 是原图的倍数，layer 省略 = 整张 */
 export async function toCanvas(scale = 1, layer) {
   const { art, raster } = await open();
@@ -75,7 +104,7 @@ export async function toCanvas(scale = 1, layer) {
   return cv;
 }
 /** 放进容器：宽度自适应，高清屏自动加倍 */
-export async function mount(el, { alt = ${JSON.stringify(title)}${unpack(data).grain ? ', grain = true' : ''} } = {}) {
+export async function mount(el, { alt = ${js(title)}${unpack(data).grain ? ', grain = true' : ''} } = {}) {
 ${unpack(data).grain ? '  if (!grain) (await open()).art.grain = null; // 颗粒是按公式现算的，不想要就传 grain: false\n' : ''}  const cv = document.createElement('canvas');
   cv.setAttribute('role', 'img');
   cv.setAttribute('aria-label', alt);
@@ -109,7 +138,7 @@ ${
 export async function mountScene(el, options = {}) {
   globalThis.codimgBusy = (globalThis.codimgBusy || 0) + 1;
   try {
-    return await codimgScene(el, { art: DATA, layers: LAYERS, spec: ${JSON.stringify(spec)}, alt: ${JSON.stringify(title)}, ...options });
+    return await codimgScene(el, { art: DATA, layers: LAYERS, spec: ${js(spec)}, alt: ${js(title)}, ...options });
   } finally {
     globalThis.codimgBusy--;
   }
@@ -125,7 +154,7 @@ export function embed(page, data, at, more) {
     .replace(/^export /gm, '')
     .replace(/<\/script/gi, '<\\/script');
   const head = `<script type="module" data-codimg="${at.replace(/"/g, '&quot;')}">`;
-  const block = `${head}\n${code}${more?.spec ? 'mountScene' : 'mount'}(document.querySelector(${JSON.stringify(at)}));\n</script>`;
+  const block = `${head}\n${code}${more?.spec ? 'mountScene' : 'mount'}(document.querySelector(${js(at)}));\n</script>`;
   const old = page.indexOf(head);
   if (old >= 0) return page.slice(0, old) + block + page.slice(page.indexOf('</script>', old) + 9);
   const end = page.lastIndexOf('</body>');

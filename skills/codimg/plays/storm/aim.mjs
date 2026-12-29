@@ -1,9 +1,8 @@
 // 霹雳：看着画挑闪电劈在哪、从天边哪儿下来、折成什么样。做网页的时候就挑好，在哪儿打开都一样，检查图上看到的就是别人看到的。
 // 长度以画的长边为 1，y 往下
-import fs from 'node:fs';
 import { clamp, mix, soft } from '../scene.mjs';
+import { stormRoad } from './bolt.mjs';
 
-const stormRoad = new Function(fs.readFileSync(new URL('./bolt.js', import.meta.url), 'utf8') + ';return stormRoad')();
 const round = (v) => Math.round(v * 1e4) / 1e4;
 /** 固定种子的随机数，和网页里的 kit.rng 一样：网页照着种子再画一遍，得出同一道闪电 */
 const dice = (seed) => {

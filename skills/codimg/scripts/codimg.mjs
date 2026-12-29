@@ -14,7 +14,7 @@ import { matchFonts } from './lib/font.mjs';
 import { tune, parseRule } from './lib/tune.mjs';
 import { traceImage, inspect, styleOf, DETAIL } from './lib/pipeline.mjs';
 import { render, player, unpack } from './lib/render.mjs';
-import { toHTML, toSVG, toModule, toScene, fromHTML, embed, sameFile, jot } from './lib/out.mjs';
+import { MADE, toHTML, toSVG, toModule, toScene, fromHTML, embed, sameFile, jot } from './lib/out.mjs';
 import { clean, film, fit, survey } from './lib/grain.mjs';
 import { iconPage, neatSVG, openPage, regrid, sameWidth, share } from './lib/icon.mjs';
 import { fitSVG, rounded } from './lib/fit.mjs';
@@ -49,6 +49,7 @@ const HELP = `codimg —— 把任意图片逆向成纯代码画面（坐标一�
         --grain [倍数]              原图盖着均匀的胶片颗粒或扫描线，而且要放大、出 4K 或做动态版时才加：只描干净的画，颗粒按原图的强弱、粗细用公式现算。--grain 0.6 淡一些，--grain 0 只去掉不加回去。平时别加，probe 和 trace 认出这种图会提醒
         --closeup                  厚涂、照片要放大看或做动态版时加：细线凑近了还是连着的（原尺寸约低 1 dB；线稿本来就这样，不用加）
         --title 标题  --bg '#14161a'  --max-regions 160000  --no-dechroma
+        --no-credit                网页角落不放 made with codimg 那行小字；layers 也能用
   icons <合集图> -o 目录/            一张图里的整套图标 → 每个一个透明底的 SVG：画布一样大、线条是真的 stroke、全套共用一组颜色，外加一张对照总览
         --names home,search,…     文件名，按总览上的编号顺序；--size 96 画布边长；--hollow 8,12 这几个里被线条围住的底色镂空，--cutout-all 全部镂空；单色图标自动镂空，--current 把颜色写成 currentColor
         --grid 24                  换到 24×24 的网格上（前端图标库的惯例），线宽取常见的值；--preview 预览.html 深浅两种底色、各种大小的预览页
@@ -77,7 +78,7 @@ const argv = process.argv.slice(2),
   pos = [],
   opt = {};
 // 不带值的开关；带值的参数。写错名字要当场报出来，而不是悄悄忽略
-const FLAG = new Set('quiet json no-dechroma closeup browser pixels smooth cutout cutout-all no-fit current'.split(' '));
+const FLAG = new Set('quiet json no-dechroma closeup browser pixels smooth cutout cutout-all no-fit current no-credit'.split(' '));
 const VALUE = new Set(
   (
     'out grid step detail focus crop into at style svg js png scale width dpr title bg max-regions max-mp tiles zoom wait eval mouse preview check ref top tol min family ' +
@@ -399,7 +400,7 @@ async function squeeze(im) {
   const title = opt.title || path.basename(pos[0]).replace(/\.[^.]+$/, '');
   const weigh = (data) => {
     const page = opt.into ? embed(fs.readFileSync(opt.into, 'utf8'), data, opt.at || '#art', { title }) : '';
-    return Math.max(Buffer.byteLength(page), opt.out || !opt.into ? Buffer.byteLength(toHTML(data, { title, bg: opt.bg })) : 0);
+    return Math.max(Buffer.byteLength(page), opt.out || !opt.into ? Buffer.byteLength(toHTML(data, { title, bg: opt.bg, credit: !opt['no-credit'] })) : 0);
   };
   const tried = [];
   const one = (s) =>
@@ -548,7 +549,7 @@ async function trace() {
     r.data = jot(r.data, { grain: dust.grain });
   }
   if (opt.out || !(opt.into || opt.svg || opt.js || opt.png)) {
-    const html = toHTML(r.data, { title, bg: opt.bg });
+    const html = toHTML(r.data, { title, bg: opt.bg, credit: !opt['no-credit'] });
     bytes = Buffer.byteLength(html);
     write(out, html);
     L.push(`${out}（${KB(bytes)}）`);
@@ -581,6 +582,7 @@ async function trace() {
   console.log(
     `✓ ${L.join('  ')}\n  ${r.regions} 块（${r.grads} 块带渐变），${r.points} 个控制点，风格 ${r.style}，用时 ${((Date.now() - t0) / 1000).toFixed(1)}s\n  ${dust ? '画面（两边都不带颗粒）' : '还原度'}：PSNR ${m.psnr.toFixed(1)} dB · SSIM ${m.ssim.toFixed(4)} · 平均色差 ${m.mae.toFixed(2)}/255  ${r.smeared ? '→ 分数只供参考：原图是压过的简单图形，边上的脏东西已经擦掉，对不上的多半是那些。放大看形状对不对就行；想连痕迹一起保留就加 --no-dechroma' : verdict(m)}${r.ground ? `\n  四周的底色 #${r.ground.map((v) => v.toString(16).padStart(2, '0')).join('')} 已去掉，变成透明` : ''}${dust ? `\n  ${times ? tell(dust, times) : '颗粒：去掉了，没有加回去（--grain 0）'}${times && opt.svg ? '\n  ⚠ SVG 里没有颗粒：它放不下按公式现算的东西。要颗粒就用网页、--js 模块或 --png 大图' : ''}` : ''}`,
   );
+  if (!opt.json && !opt['no-credit'] && (opt.out || !(opt.into || opt.svg || opt.js || opt.png))) console.log('  网页' + MADE);
   if (!dust && look && film(look) && !opt.json) console.log(`  提示：原图${GRAINY(look)}`);
   if (opt.json)
     console.log(
@@ -1126,7 +1128,7 @@ async function layersCmd() {
   const title = opt.title || (page.match(/<title>([^<]*)/) || [])[1] || 'codimg';
   const bytes = zlib.deflateRawSync(layer, { level: 9 }).toString('base64');
   const out = opt.out || pos[0].replace(/\.html?$/i, '') + '.scene.html';
-  const html = toScene(data, bytes, lite, { title, bg: opt.bg });
+  const html = toScene(data, bytes, lite, { title, bg: opt.bg, credit: !opt['no-credit'] });
   write(out, html);
   const files = [`${out}（${KB(html.length)}）`];
   const names = spec.layers.map((l, i) => l.name || `层 ${i + 1}`);
@@ -1147,6 +1149,7 @@ async function layersCmd() {
     files.push(`${opt.js}（${KB(js.length)}）`);
   }
   console.log(`✓ ${files.join('  ')}`);
+  if (!opt['no-credit']) console.log('  网页' + MADE);
   lite.layers.forEach((l, i) => console.log(`  第 ${i + 1} 层 ${l.name || ''}：${blocks[i]} 块，深度 ${[].concat(l.depth).join('→')}`));
   const empty = lite.layers.filter((l, i) => !blocks[i]).map((l) => l.name);
   if (empty.length) console.log(`  ⚠ 这些层是空的，检查多边形坐标：${empty.join('、')}`);

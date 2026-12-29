@@ -19,7 +19,7 @@ export default {
   line: '画里下起细雨，落在人和东西上溅开；三渲二涂鸦的闪电从他们身后劈下来，只照亮迎着它的那一面，地面震起几块碎片又落回去，雨停了还是原来那张画',
   suits: '有前后层次的画最好：街景、人物、动物、海报；夜里的、阴天的最有气氛',
   takes: [1, 1],
-  files: ['storm/bolt.js', 'storm/look.js'],
+  files: ['storm/bolt.mjs', 'storm/look.js'],
   sounds: [],
   look: '远处劈一道小的；近处劈一道大的，先白热、再换条路劈第二下；换一边又一道',
   words: {

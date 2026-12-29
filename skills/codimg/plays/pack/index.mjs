@@ -91,7 +91,7 @@ export default {
   wide: true, // 画之外是桌面和看过的卡：竖的片子里画小一点也不空
   /** 张数多的时候描稿小一点：卡面最多一千来像素宽，几十张加起来还要发得出去 */
   trace: (n) => (n > 6 ? ['--max-mp', String(Math.max(0.2, Math.min(1.2, 10 / n)).toFixed(2))] : []),
-  files: ['focus.js', 'flow.js', 'pack/flow.js', 'pack/foil.js', 'pack/film.js', 'pack/metal.js', 'pack/sand.js', 'pack/group.js', 'pack/cover.js', 'pack/wrap.js', 'pack/mat.js', 'pack/voice.js'],
+  files: ['focus.mjs', 'flow.mjs', 'pack/flow.js', 'pack/foil.js', 'pack/film.js', 'pack/metal.js', 'pack/sand.js', 'pack/group.js', 'pack/cover.js', 'pack/wrap.js', 'pack/mat.js', 'pack/voice.js'],
   look: '最后这一格是合影：星卡在前，别的在它身后和两边，每张都认得出是哪张画，反光不脏。分了包的，前一格是拆包台：每包平放着，谁也不压谁。封面看第一格：摆得正，没裁掉要紧的地方',
   poses: ['每张卡', '每张卡的正面往左、往右各倾斜一次：画认得清，两次的反光落在不同的地方，底下的铭牌是它的稀有度'],
   words: {

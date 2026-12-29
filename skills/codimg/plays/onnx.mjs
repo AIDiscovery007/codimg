@@ -99,6 +99,12 @@ export async function need(names, note = () => {}) {
 let ort;
 async function runtime() {
   if (ort) return ort;
+  // 要当代码跑的这几个，每次跑之前都再核一遍：下来以后被换掉了就不跑
+  for (const n of RUNTIME)
+    if (sum(at(n)) !== FILES[n][2]) {
+      fs.rmSync(at(n), { force: true });
+      throw new Error(`${n} 和发布时的不一样，已经删掉。再跑一次会重新下载`);
+    }
   const file = (n) => pathToFileURL(at(n)).href;
   ort = await import(file(RUNTIME[0]));
   const wasm = fs.readFileSync(at(RUNTIME[2]));

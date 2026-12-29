@@ -79,11 +79,7 @@ export function findChrome() {
 const boxed = (why) =>
   Object.assign(
     new Error(
-      `开不了浏览器：${why}。${
-        process.env.CODEX_SANDBOX
-          ? '这条命令跑在 Codex 的沙箱里；申请在沙箱外执行（sandbox_permissions 写 require_escalated，理由写「启动本机 Chrome 做渲染和比对」），再原样重跑这条命令'
-          : '多半是命令跑在沙箱里，到沙箱外原样重跑这条命令'
-      }`,
+      `开不了浏览器：${why}。${process.env.CODEX_SANDBOX ? '这条命令跑在 Codex 的沙箱里' : '多半是命令跑在沙箱里'}，系统不让启动 Chrome。这一步要用本机的 Chrome 做渲染和比对：先问用户同不同意让这条命令在沙箱外跑，同意了再重跑；不同意就跳过这一步，别的命令不受影响`,
     ),
     { boxed: true },
   );

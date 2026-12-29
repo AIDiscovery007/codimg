@@ -31,7 +31,7 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 - 自己往网页里放了能点的元素：点到时先调 `kit.wake()`，演示才停、声音才放得出来。录像只录得到画布，`kit.filming` 为真时把网页里的字画上去。
 - 没人碰时自己演：画停稳了、能演了，就在 `step` 里每一步问一次 `kit.due(spec.auto)`，返回 true 就开演。歇够了没有、手还按着没有、开了「减少动态效果」的人不给他自己动、只放一遍的打开就放，都由它管，玩法里不用再写。还没人碰过时想早点开演，传短一点的秒数；第二个数是只放一遍时先停几秒，不写是 1.2。
 - 嵌在别人网页里：能玩时自动发过 `ready`，放完了由玩法说 `kit.tell('done')`，外层收到的是 `{ codimg: 'done' }`。只放一遍的，停在最后一张时每一步都说也不要紧，只算头一回。常有人拿它当网站开场，外层盖着等这一声，漏了就一直盖着。
-- 看懂一张画：`files` 里写上 `focus.js`，`codimgEyes({ px, w, h })` 收一张固定大小的小图，返回最像眼睛、最抓人的一两处和有多像 `p`；写上 `flow.js`，有处处平滑的走向，头发、皮毛、水纹往哪走就往哪走。都慢，放后台线程算，照 `plays/pack/flow.js`。
+- 看懂一张画：`files` 里写上 `focus.mjs`，`codimgEyes({ px, w, h })` 收一张固定大小的小图，返回最像眼睛、最抓人的一两处和有多像 `p`；写上 `flow.mjs`，有处处平滑的走向，头发、皮毛、水纹往哪走就往哪走。都慢，放后台线程算，照 `plays/pack/flow.js`。
 - 其他：`kit.time`，`kit.idle` 多久没人碰，`kit.calm` 用户要求减少动画，`kit.low` 手机或弱机，`kit.q` 忙不过来时降到 0.5，`kit.rng(种子)`。
 
 返回的对象：
@@ -53,13 +53,13 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 
 ## 现成的零件
 
-直接放在 `plays/` 下面的是共用的：`.js` 写进 `files`，`.mjs` 在 index.mjs 里引。
+直接放在 `plays/` 下面的是共用的：`.js` 写进 `files`，`.mjs` 在 index.mjs 里引；`focus.mjs`、`flow.mjs` 两边都能用，写进 `files` 时末尾那行 `export` 会自动去掉。
 
 | 共用的 | 在哪 |
 |---|---|
 | 把画敲成碎片（大小均匀，或像碎玻璃），两张画的碎片一一配对 | `shards.js`：`codimgChunk`、`codimgBreak`、`codimgMatch` |
-| 找眼睛、最抓人的一两处；把一层数糊开 | `focus.js`：`codimgEyes`、`codimgBlur` |
-| 画里处处平滑的走向 | `flow.js`：`codimgEdges`、`codimgSlant`、`codimgSpread`，三步怎么接照 `stitch/thread.js` |
+| 找眼睛、最抓人的一两处；把一层数糊开 | `focus.mjs`：`codimgEyes`、`codimgBlur` |
+| 画里处处平滑的走向 | `flow.mjs`：`codimgEdges`、`codimgSlant`、`codimgSpread`，三步怎么接照 `stitch/thread.js` |
 | 沿画里真正的边剪东西，挖空的地方补上 | `cutout.mjs`、`fill.mjs` |
 | 圈一下、点几下抠出一样东西，边是半透明的；沿着点几下抠出整根细杆；补上身后 | `matte.mjs` 的 `scissors`、`gap`、`inward`，跑模型的是 `onnx.mjs` |
 | 从一张画看出远近、哪里朝上、往哪边歪（不联网，模型随 skill 带着，14.6 MB，一张约三秒） | `depth.mjs` 的 `look`，数据在旁边的 `depth.bin`；`snow`、`storm`、`comic` 在用 |
@@ -93,10 +93,10 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 | 从一点出发、顺着走向传开的先后 | `stitch/thread.js`：`codimgRoute` |
 | 一根根叶子绕着自己的根弯，长短不变；手推开、风吹歪，松了晃几下站直，底下露出后面的草 | `bloom/play.js` |
 | 顺着走向的反光，灯跟着手走 | `stitch/shade.js` |
-| 三渲二的立体折线：一道脊、两个斜面，亮面暗面分开平涂，墨线、侧面的厚度、印歪了似的错色，一秒换十二张 | `storm/bolt.js`、`storm/look.js` 的 `bolt` |
+| 三渲二的立体折线：一道脊、两个斜面，亮面暗面分开平涂，墨线、侧面的厚度、印歪了似的错色，一秒换十二张 | `storm/bolt.mjs`、`storm/look.js` 的 `bolt` |
 | 一盏灯照进平的画里：按远近和朝向只照亮迎光的一面，边上用网点收；湿地上的倒影 | `storm/look.js` 的 `relief`、`light`、`show` |
 | 几千根细雨丝，有远有近，远的绕到人后头，落在朝上的面和东西的上沿溅开，地上化开水纹 | `storm/play.js`、`storm/look.js` 的 `drop`、`ring` |
-| 地面裂成碎片跳起来，露出底下烧红的坑，再落回去严丝合缝 | `storm/bolt.js` 的 `stormShards`、`storm/play.js` 的 `crater` |
+| 地面裂成碎片跳起来，露出底下烧红的坑，再落回去严丝合缝 | `storm/bolt.mjs` 的 `stormShards`、`storm/play.js` 的 `crater` |
 | 整张画归成几族油墨，一族五档，两档之间只有网点和排线；几块版错开，离主角越远错得越多 | `comic/ink.mjs`、`comic/look.js` |
 | 换一种印法：撕纸拼贴、水彩洇开往下流、羊皮纸上的排线素描、蓝铅笔稿、翻过去的书页 | `comic/look.js` |
 | 不用字体、不用图，拿线画出来的拟声大字、马克笔涂鸦、模切贴纸、手稿批注 | `comic/hand.js` |

@@ -555,3 +555,4 @@ async function codimgPool(b64, layers) {
   };
   return { art, raster, close };
 }
+export { codimgInflate, codimgParse, codimgPath, codimgRaster, codimgGrain, codimgTone, codimgLift, codimgFilm, codimgLayer, codimgPool };

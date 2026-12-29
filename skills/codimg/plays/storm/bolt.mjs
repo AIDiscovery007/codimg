@@ -213,3 +213,4 @@ function stormMesh(ribs, wide, { fat = 1, shake = 0, rnd = Math.random } = {}) {
   }
   return new Float32Array(out);
 }
+export { stormBolt, stormRoad, stormArcs, stormShards, stormMesh };

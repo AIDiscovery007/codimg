@@ -1,8 +1,7 @@
 // 看懂一张画：哪儿是地面、哪儿站着东西、主角和脸在哪。几个玩法共用，做网页的时候算好；远近和朝向来自 depth.mjs。
 // 长度以画的长边为 1，y 往下
-import fs from 'node:fs';
+import { codimgEyes as eyes } from './focus.mjs';
 
-const eyes = new Function(fs.readFileSync(new URL('./focus.js', import.meta.url), 'utf8') + ';return codimgEyes')();
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
 export const soft = (a, b, x) => {

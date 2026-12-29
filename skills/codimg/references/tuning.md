@@ -115,7 +115,7 @@
 | SVG 有几百上千个图形 | 画面本来就复杂，或是有纹理的平涂图；也可能是把一整张图标合集当成一个图描了 | 合集按 `probe` 给的框逐个描；平面图形加 `--detail low`；插画改用网页或 `--js` |
 | 大图里人物很小、细节不够 | 全图平均下来分配不到 | 先对人物区域 `--focus`；或者裁出来单独描 |
 | 命令报「找不到 Chrome」 | 读 JPG / WebP 要靠浏览器解码 | 装任意 Chromium 内核浏览器或设 `CHROME_PATH`；或先转成 PNG（普通 PNG 不需要浏览器） |
-| 命令报「开不了浏览器」 | 命令跑在沙箱里（Codex 默认就是），系统不让启动 Chrome | 申请在沙箱外执行，原样重跑；读 JPG 会自动改用系统自带的 `sips` 或 ffmpeg，不受影响 |
+| 命令报「开不了浏览器」 | 命令跑在沙箱里（Codex 默认就是），系统不让启动 Chrome | 告诉用户要启动本机的 Chrome，他同意了再在沙箱外重跑这一条；读 JPG 会自动改用系统自带的 `sips` 或 ffmpeg，不受影响 |
 | 内存不足 | 工作画布是原图的 1–36 倍 | `--max-mp 6` |
 
 手机照片的旋转标记、广色域配置（苹果设备的截图和照片）会自动处理，量到、画出的都是 sRGB。
@@ -189,7 +189,7 @@ logo 和图标还会再走一步，把粗细均匀的墨线写回原稿的样子
 
 ## 改工具时
 
-- 代码在 `scripts/lib/`：`pipeline.mjs` 串起全流程并选风格，`trace.mjs` 清理、分块与合并，`vec.mjs` 曲线，`clean.mjs` 干净 SVG，`stroke.mjs` 从墨线求中心线和线宽，`fit.mjs` 把 SVG 的数字对着原图校准，`icon.mjs` 图标合集，`layers.mjs` 分层，`grain.mjs` 去颗粒和量颗粒（生成在 `assets/player.js` 里），`measure.mjs` / `shadow.mjs` / `font.mjs` / `bars.mjs` / `scan.mjs` 量尺寸、阴影、字体、柱状图和饼图、沿线位置，`drift.mjs` 判断整体偏了多少，`tune.mjs` 自动试数；`assets/scene.js` 是分层动态版的引擎（视差、流动、`look` 光影），独立网页 `assets/scene.html` 和 `--into`、`--js` 用的都是它；`assets/player.js` 是浏览器和 Node 共用的光栅器。
+- 代码在 `scripts/lib/`：`pipeline.mjs` 串起全流程并选风格，`trace.mjs` 清理、分块与合并，`vec.mjs` 曲线，`clean.mjs` 干净 SVG，`stroke.mjs` 从墨线求中心线和线宽，`fit.mjs` 把 SVG 的数字对着原图校准，`icon.mjs` 图标合集，`layers.mjs` 分层，`grain.mjs` 去颗粒和量颗粒（生成在 `assets/player.mjs` 里），`measure.mjs` / `shadow.mjs` / `font.mjs` / `bars.mjs` / `scan.mjs` 量尺寸、阴影、字体、柱状图和饼图、沿线位置，`drift.mjs` 判断整体偏了多少，`tune.mjs` 自动试数；`assets/scene.js` 是分层动态版的引擎（视差、流动、`look` 光影），独立网页 `assets/scene.html` 和 `--into`、`--js` 用的都是它；`assets/player.mjs` 是浏览器和 Node 共用的光栅器。
 - 回归至少拿四类图：线稿、照片、带透明的 logo、压过的 JPEG。比较 PSNR、块数，再放大看线条。
 - **放大质量要单独测**：找一张高清图，缩小到 1/2 或 1/3 当输入，把描稿放大回去和高清图比。只看原尺寸分数，会选出放大后很难看的参数。
 - 改颗粒这一块，用知道答案的图来测：给干净的图加上已知强弱、粗细的颗粒，看去掉以后和干净的图差多少、量出来的数对不对。

@@ -1,4 +1,4 @@
-// 颗粒：认出「均匀的胶片颗粒和扫描线」→ 去掉它再描 → 量出它的统计规律 → 画的时候由 player.js 的 codimgGrain 按公式重新生成。
+// 颗粒：认出「均匀的胶片颗粒和扫描线」→ 去掉它再描 → 量出它的统计规律 → 画的时候由 player.mjs 的 codimgGrain 按公式重新生成。
 // 页面里只多存强弱、粗细这十几个数；不存像素，也不存和原图的差
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';

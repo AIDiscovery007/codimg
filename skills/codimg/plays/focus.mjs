@@ -88,3 +88,4 @@ function codimgEyes({ px, w: hw, h: hh }) {
   // 得是一双，两只都差不多是整圈的明暗才算有把握。灯、车轮、招牌凑成的一对多半只有半圈；宁可漏掉，漏了也只是照普通路程绣
   return { at, p, sure: at.length > 1 && p > 1.35 };
 }
+export { codimgBlur, codimgEyes };

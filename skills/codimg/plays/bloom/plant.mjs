@@ -1,10 +1,9 @@
 // 看懂画里的草木：处处往哪长，哪里是草和叶，花大概在哪（边由 bunch.mjs 去抠）
-import fs from 'node:fs';
 import { blur, toFeat } from '../../scripts/lib/trace.mjs';
 import { signedDistance } from '../../scripts/lib/layers.mjs';
 import { islands, smear } from '../cutout.mjs';
+import { codimgEdges, codimgSlant, codimgSpread } from '../flow.mjs';
 
-const { codimgEdges, codimgSlant, codimgSpread } = new Function(fs.readFileSync(new URL('../flow.js', import.meta.url), 'utf8') + ';return{codimgEdges,codimgSlant,codimgSpread}')();
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 /** 看一遍画。lab 是颜色，sd 是四周颜色有多花，edge 是颜色变得多快，(ux, uy) 是走向（倍角），sure 是走向信几成。U 是边长的千分之一 */

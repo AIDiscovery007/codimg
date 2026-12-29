@@ -104,3 +104,4 @@ function codimgSpread([X, Y, Q], w, h, stiff, unit) {
     }
   return [ux, uy];
 }
+export { codimgEdges, codimgSlant, codimgSpread };

@@ -1,4 +1,4 @@
-// 声音库和声音表：照着画的内容挑声音，只把用到的几段嵌进网页。库在 sounds/，怎么来的见 sounds/make.py
+// 声音库和声音表：照着画的内容挑声音，只把用到的几段嵌进网页。库在 sounds/，里面有什么写在 sounds/目录.txt
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

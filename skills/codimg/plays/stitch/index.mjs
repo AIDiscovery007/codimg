@@ -5,7 +5,7 @@ export default {
   line: '画褪成一块带线稿的布，几根针一针针把它绣满，眼睛最后；绣好是真丝线，丝光跟着手流动，能翻面、能拆、能凑近看',
   suits: '任何画；毛发、羽毛、花、水波、人像最好看。两张画就是双面异色绣，翻过来是另一张',
   takes: [1, 2],
-  files: ['focus.js', 'flow.js', 'stitch/thread.js', 'stitch/shade.js'],
+  files: ['focus.mjs', 'flow.mjs', 'stitch/thread.js', 'stitch/shade.js'],
   look: '绣到六成，和刚绣满、灯光扫过的那一刻',
   words: {
     zh: { sew: '绣出来', flip: '看背面', front: '翻回来', back: '变回画', hint: '点一下，从那儿开始绣', busy: '正在穿针…', done: '丝光跟着手走；滚轮凑近看，线头拽得动', other: '翻过来' },

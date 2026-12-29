@@ -3,10 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { article, html, letters, textOf } from './article.mjs';
 import { face } from './face.mjs';
+import { codimgEyes as eyes } from '../focus.mjs'; // 找眼睛是几个玩法共用的：尘埃先从那里落成画
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
-/** 找眼睛是几个玩法共用的：尘埃先从那里落成画 */
-const eyes = new Function(read('../focus.js') + ';return codimgEyes')();
 
 // 纸和字。字距、标点都关掉自动挤压：画布要照着一个字一个字画出一模一样的
 const CSS = `

@@ -13,7 +13,7 @@ import { render, unpack } from './lib/render.mjs';
 import { compare } from './lib/metrics.mjs';
 import { loudness } from './lib/loud.mjs';
 import { decodePNG, encodePNG } from './lib/png.mjs';
-import { esc, fromHTML, playerFor, sameFile } from './lib/out.mjs';
+import { MADE, esc, fromHTML, inline, js, made, playerFor, sameFile } from './lib/out.mjs';
 import { Sheet } from './lib/sheet.mjs';
 import { choir, perPicture, vet } from './lib/sounds.mjs';
 import { beside, layers } from './lib/split.mjs';
@@ -47,7 +47,8 @@ const USAGE = `codimg play —— 让画活过来：把一张或几张画放进�
         --video 片.mp4            按演示过程出片（要有 ffmpeg），带声音；--seconds 秒 --size 1080x1920 --fps 30
         --set 名=值               改一项设定，不用另写 JSON；可重复
         --ai                      请 Nano Banana 3 拆图层：照名字找人、补他们身后的地方（要 GEMINI_API_KEY，画会发给它）
-        --title 标题  --lang zh|en（默认跟着看的人的浏览器走）  --bg '#14161a'`;
+        --title 标题  --lang zh|en（默认跟着看的人的浏览器走）  --bg '#14161a'
+        --no-credit               角落不放 made with codimg 那行小字`;
 
 function parse(argv) {
   const pos = [];
@@ -61,6 +62,10 @@ function parse(argv) {
     }
     let [k, v] = a.replace(/^--?/, '').split(/=(.*)/s);
     if (k === 'o') k = 'out';
+    if (k === 'no-credit') {
+      opt.credit = false;
+      continue;
+    }
     if (k === 'h' || k === 'help' || k === 'ai') {
       opt[k === 'ai' ? k : 'help'] = true;
       continue;
@@ -379,7 +384,7 @@ async function build(play, files, given, opt) {
     playerFor(datas.find((d, i) => arts[i].grain) || datas[0]),
     read('sound.js'),
     read('kit.js'),
-    ...(play.files || []).map((f) => read(f)),
+    ...(play.files || []).map((f) => inline(read(f))),
     read(play.id, 'play.js'),
   ].join('\n');
   const text = (id, d) => `    <script id="codimg-${id}" type="text/plain">\n${wrap(d)}\n    </script>`;
@@ -390,10 +395,11 @@ async function build(play, files, given, opt) {
     title: esc(title),
     lang: common.lang === 'en' ? 'en' : 'zh-CN',
     bg: done.bg || pics[0].bg, // 一打开不是第一张画的玩法，自己定页面底色
+    made: made(done.bg || pics[0].bg, opt.credit),
     wait: common.lang === 'en' ? 'Getting ready…' : '正在准备…',
     css: [play.css, done.css].filter(Boolean).join('\n'),
     body: done.body ? done.body.trimEnd() + '\n' : '', // 玩法自己放在最前头的网页内容
-    spec: JSON.stringify(spec).replace(/</g, '\\u003c'),
+    spec: js(spec),
     // 一打开用不着画的玩法（early），代码排在画前头：几兆、十几兆的画还在路上，人已经看见东西、能动手了
     rest: (done.early ? [run, about, ...blobs, ...clips, ...art] : [about, ...art, ...blobs, ...clips, run]).join('\n'),
   };
@@ -741,6 +747,7 @@ export async function run(argv) {
   save(out, done.html);
   console.log(`✓ ${play.name} → ${out}（${KB(done.html.length)}，${((Date.now() - t) / 1000).toFixed(1)} 秒）`);
   console.log(`  底色 ${done.ground}`);
+  if (opt.credit !== false) console.log('  网页' + MADE);
   /** 后面的检查图、录像没出成：说清楚哪一步，旧文件还在原处别当成新的 */
   const step = async (what, file, run) => {
     try {
