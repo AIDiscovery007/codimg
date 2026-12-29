@@ -6,6 +6,13 @@ Redraw any picture as pure code, then make it playable.
 
 codimg is a skill for coding agents such as Claude Code, Codex, Cursor and Gemini CLI. Hand your agent a picture and it traces the pixels into vector data, then gives you a web page, SVG, JS module, PNG or video. The original image isn't embedded in the result.
 
+<p align="center">
+  <a href="https://codimg.dev/plays/comic"><img src=".github/images/comic.gif" height="360" alt="A painting of a man reading on a tram, with a cat asleep beside him, reprinted as a moving comic"></a>
+  <a href="https://codimg.dev/plays/sticker"><img src=".github/images/sticker.gif" height="360" alt="A teapot, a vase and three cups peeling out of their picture as stickers"></a>
+</p>
+
+Each started as one picture and became one web page. Play with more at [codimg.dev](https://codimg.dev).
+
 ## Install
 
 ```sh
@@ -61,12 +68,12 @@ The skill's instructions are written in Chinese. You can talk to your agent in a
 
 ## Privacy
 
-Tracing runs on your computer. Your agent may still send the picture to its own model when it looks at it. With `night --ai`, the picture is also sent to Google's Gemini API.
+Tracing runs on your computer. Your agent may still send the picture to its own model when it looks at it. With `night --ai`, the picture is also sent to Google's Gemini API. `letter` asks Google Fonts or jsDelivr for a font, and Google Fonts is sent the characters your text uses. `sticker` and `bloom` download their models, and nothing of yours is uploaded.
 
 ## License
 
 [FSL-1.1-MIT](LICENSE.md). Use codimg for anything you like, except selling a product that competes with it. Each version becomes MIT two years after it comes out.
 
-What you make is yours. The pages, SVGs, modules, images and videos codimg gives you, including the code inside them, can be used for any purpose, commercial work included, with no notice needed.
+What you make is yours. The pages, SVGs, modules, images and videos codimg gives you, including the code inside them, can be used for any purpose, commercial work included, with no notice needed. Web pages carry a small "made with codimg" link in one corner. Ask your agent to leave it out, or pass `--no-credit`.
 
 Third-party work is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Redrawing a picture doesn't change who owns it, so check the rights before you publish someone else's work.

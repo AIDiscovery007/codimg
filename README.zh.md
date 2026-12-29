@@ -6,6 +6,13 @@
 
 codimg 是给 Claude Code、Codex、Cursor、Gemini CLI 这类编程 agent 用的 skill。把图交给 agent，它会把像素描成矢量数据，做成网页、SVG、JS 模块、PNG 或视频，成品里不嵌原图。
 
+<p align="center">
+  <a href="https://codimg.dev/zh/plays/comic"><img src=".github/images/comic.gif" height="360" alt="电车上看书的人和睡着的猫，重印成会动的漫画"></a>
+  <a href="https://codimg.dev/zh/plays/sticker"><img src=".github/images/sticker.gif" height="360" alt="茶壶、花瓶和三只杯子从画里揭下来，变成贴纸"></a>
+</p>
+
+每一件都从一张图开始，做出来是一个网页。更多能玩的在 [codimg.dev](https://codimg.dev/zh)。
+
 ## 安装
 
 ```sh
@@ -59,12 +66,12 @@ npx skills add AIDiscovery007/codimg -g
 
 ## 隐私
 
-描图在你自己的电脑上完成。agent 看图时，可能会把图发给它自己的模型；用 `night --ai` 时，图还会发给 Google 的 Gemini。
+描图在你自己的电脑上完成。agent 看图时，可能会把图发给它自己的模型；用 `night --ai` 时，图还会发给 Google 的 Gemini。`letter` 会去 Google Fonts 或 jsDelivr 取字体，文章里用到哪些字会发给 Google Fonts。`sticker` 和 `bloom` 只下载模型，不上传你的东西。
 
 ## 协议
 
 [FSL-1.1-MIT](LICENSE.md)。怎么用都行，只是不能拿 codimg 去卖同类的产品；每一版发布满两年，自动变成 MIT。
 
-做出来的东西归你：codimg 给你的网页、SVG、模块、图片和视频，连同里面的代码，想怎么用都行，商用也可以，不用署名。
+做出来的东西归你：codimg 给你的网页、SVG、模块、图片和视频，连同里面的代码，想怎么用都行，商用也可以，不用署名。网页角落有一行小字 made with codimg，不想要就让 agent 去掉，或者加 `--no-credit`。
 
 第三方内容列在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。重新画一遍不改变图的版权，发布别人的作品前先确认授权。
