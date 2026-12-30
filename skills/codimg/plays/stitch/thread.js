@@ -22,7 +22,8 @@ function codimgStitch({ px, w, h, K, sw, seed, ground, focus, many, seek, fine }
   const [hw, hh] = [(w + 1) >> 1, (h + 1) >> 1];
   const half = soft.map((a) => codimgHalf(a, w, h));
   const edges = codimgEdges(half, hw, hh).map((a) => codimgBlur(a, hw, hh, 2));
-  const [ux, uy] = codimgSpread(codimgSlant(edges, (m, e) => (m / (e + 0.4)) * (e / (e + 24))), hw, hh, 5, true);
+  // 皮肤、虚掉的背景这种淡淡的起伏不听：一块块各走各的，丝光一照，脸上就是斑
+  const [ux, uy] = codimgSpread(codimgSlant(edges, (m, e) => (m / (e + 0.4)) * ((e * e) / (e * e + 4900))), hw, hh, 5, true);
   const L = new Float32Array(N);
   for (let i = 0; i < N; i++) L[i] = raw[0][i] * 0.3 + raw[1][i] * 0.6 + raw[2][i] * 0.1;
 
@@ -256,7 +257,7 @@ function codimgFine({ px: raw, w: W, h: H }, { w, h, sim, bare, ux, uy, hw, hh, 
   for (let i = 0; i < N; i += 3) if (!plain(i)) all++, tally[Math.min(1023, off[i]) | 0]++;
   const worst = (part) => {
     let v = 1023;
-    for (let t = tally[v]; v > 18 && t < all * part; ) t += tally[--v]; // 差不到 18 的，丝光一晃就盖过去了，不用补
+    for (let t = tally[v]; v > 36 && t < all * part; ) t += tally[--v]; // 差不到 36 的，是每根线自带的那点深浅，补了反而在脸上点出一粒粒黑点
     return v;
   };
   const [bad, poor, fairly, least] = [0.01, 0.03, 0.06, 0.1].map(worst);

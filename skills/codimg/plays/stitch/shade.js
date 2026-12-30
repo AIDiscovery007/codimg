@@ -145,7 +145,7 @@ void main(){
   float dif=max(dot(M,l),0.),nh=max(dot(M,h),0.);
   float sheen=pow(sn,14.),glint=pow(sn,110.)*pow(nh,14.);
   float edge=1.-.24*s*s*s*s;
-  float body=mix(.74+.12*dif,(.44+.40*dif)*edge+.50*sheen*(.35+.65*nh),mix(.25,1.,n.z));
+  float body=mix(.74+.12*dif,(mix(.58,.44,close)+.40*dif)*edge+mix(.32,.50,close)*sheen*(.35+.65*nh),mix(.72,1.,n.z)); // 离远了丝光收一点；细针也跟着亮一些，不然满脸暗点
   vec3 alb=a0.rgb/max(a0.a,.001);
   vec3 silk=mix(alb,vec3(1.),.22)*(.25+.75*sqrt(max(max(alb.r,alb.g),max(alb.b,.02))));
   float band=uSweep>0.&&uSweep<1.?exp(-pow(abs((t.x*.8+t.y*.35-mix(-.25,1.4,uSweep))*7.5),2.)):0.;
