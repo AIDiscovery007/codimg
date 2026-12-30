@@ -20,6 +20,8 @@ codimgStage(async (kit) => {
   const GOLD = [1, 0.53, 0.13];
   const EMBER = [1, 0.21, 0.022];
   const SILVER = [0.72, 0.86, 1];
+  const tints = spec.colors?.map((c) => rgb(c).map(lin)); // 指定了小烟花的颜色，就不从画里取。头一样是主色，多放一份
+  if (tints) tints.unshift(tints[0]);
 
   // 真的烟花怎么飞，从录像里量的，半径都以炸开 2.5 秒时的大小为 1：星越飞越慢，但一直不停；重力把它一点点拉弯，最后匀速垂下来；
   // 撒下的余烬一离开星就停住，比星轻得多，落得慢
@@ -610,27 +612,90 @@ void main(){
     old?.drop();
     return A;
   };
-  /** 天上的字：系统字体写一遍，照画的办法撒成火星 */
+  /* 天上的字：一个字一发，用毛笔写，照画的办法撒成火星。一起挂在天上的是一拨，一拨里有几行，一行里有几发 */
+  const EM = 220; // 写的时候一个字高多少像素
+  const PAD = 0.03; // 四周留多少空，几个字高
   const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  const FONT = '800 200px "PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif';
-  pen.font = FONT;
-  const few = Math.ceil(spec.wish.length / Math.ceil(spec.wish.length / 3)); // 一起挂着的最多三行，再多就分几拨
-  const rows = spec.wish.map((text, i) => ({ w: Math.ceil(pen.measureText(text).width + 40), h: 250, set: Math.floor(i / few) }));
-  const letters = (text, row) => {
-    const { w, h } = rows[row];
-    Object.assign(pen.canvas, { width: w, height: h });
-    pen.font = FONT;
-    pen.textBaseline = 'middle';
-    const ink = pen.createLinearGradient(0, 30, 0, 220);
-    ink.addColorStop(0, '#ffe9b8');
-    ink.addColorStop(1, '#ffb347');
-    pen.fillStyle = ink;
-    pen.fillText(text, 20, 130);
-    pen.fillStyle = '#ff3d3d';
-    for (const m of text.matchAll(/[❤♥]\ufe0f?/gu)) pen.fillText(m[0], 20 + pen.measureText(text.slice(0, m.index)).width, 130); // 心是红的
-    const A = { word: text, row, done: true, p: { w, h }, hues: [GOLD], bg: [0, 0, 0] };
-    A.sparks = sow(pen.getImageData(0, 0, w, h).data, w, h, clamp(text.length * 2600, 5200, kit.low ? 15000 : 24000), ballOf(A, 170), { open: true, fade: 0, seed: spec.seed + 71, word: true });
+  const FONT = `800 ${EM * 0.86}px "PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",system-ui,sans-serif`;
+  const sets = spec.wish.map((lines, set) =>
+    lines.map((line) =>
+      line.map((o) => {
+        pen.font = FONT;
+        const a = o.box ? o.a / 1000 : pen.measureText(o.t).width / EM;
+        const [l, b, r, t] = o.box ? o.box.map((v) => v / 1000) : [0, -0.15, a, 0.85]; // 墨迹在哪，基线是 0
+        return { word: o, set, a, gap: o.gap / 1000, at: [(l + r) / 2, 0.35 - (b + t) / 2], done: true, p: { w: Math.ceil((r - l + 2 * PAD) * EM), h: Math.ceil((t - b + 2 * PAD) * EM), l, t }, hues: tints || [GOLD], bg: [0, 0, 0] };
+      }),
+    ),
+  );
+  /** 把一发里的字写出来，撒成火星。这一拨一共 n 发，发数多，每发的星就少几颗 */
+  const ink = (A, k, n) => {
+    const { word, p } = A;
+    Object.assign(pen.canvas, { width: p.w, height: p.h });
+    pen.setTransform(EM / 1000, 0, 0, EM / 1000, (PAD - p.l) * EM, (PAD + p.t) * EM); // 从这里起，一个字高是 1000，基线在 0
+    pen.fillStyle = pen.createLinearGradient(0, -830, 0, 110);
+    pen.fillStyle.addColorStop(0, '#ffefc9');
+    pen.fillStyle.addColorStop(1, '#ffb347');
+    if (word.box) pen.fill(new Path2D(word.d));
+    else (pen.font = FONT.replace(/[\d.]+px/, '860px')), pen.fillText(word.t, 0, 0);
+    if (word.red) (pen.fillStyle = '#ff3d3d'), pen.fill(new Path2D(word.red)); // 心是红的
+    const px = pen.getImageData(0, 0, p.w, p.h).data;
+    let full = 0;
+    for (let i = 3; i < px.length; i += 4) full += px[i] > 127;
+    const at = seat(A, sky());
+    const want = clamp((at.w * at.h * full) / (p.w * p.h) / kit.dpr ** 2 / 1.9, 1500, kit.low ? 5000 : 9000); // 笔画里每两个 CSS 像素见方一颗
+    A.sparks = sow(px, p.w, p.h, want, ballOf(A, Math.round(clamp(230 / Math.sqrt(n), 90, 170))), { open: true, fade: 0, seed: spec.seed + 71 + k * 7, word: true });
     return A;
+  };
+  /** 一行 n 发折成 r 行，每行几发。汉字两个两个地断，不拆开一个词 */
+  const fold = (line, r) => {
+    const n = line.length;
+    const step = n % 2 || line.some((A) => A.word.t.length > 1) ? 1 : 2;
+    if (n / step < r) return null;
+    const each = Array.from({ length: r }, (_, i) => (Math.floor(n / step / r) + (i >= r - ((n / step) % r))) * step);
+    let k = 0;
+    return each.map((c) => line.slice(k, (k += c)));
+  };
+  const wide = (row) => row.reduce((s, A, i) => s + A.a + (i ? A.gap : 0), 0);
+  const LEAD = 1.04; // 行距，几个字高
+  const plans = new Map();
+  /** 这一拨字怎么摆：折成几行字最大就折成几行。竖着的手机上「新年快乐」折成两行，字大一倍。出：每一发 → 摆在哪、一个字多高；box 是整拨占的地方 */
+  const compose = (set, S) => {
+    const id = `${set}|${S.W}|${S.H}`;
+    if (plans.has(id)) return plans.get(id);
+    const lines = sets[set];
+    const tall = S.H > S.W ? 0.5 : 0.46; // 最多占窗口多高
+    let best = null;
+    const walk = (i, picked) => {
+      if (i < lines.length) return [1, 2, 3, 4].map((r) => fold(lines[i], r)).forEach((rows) => rows && walk(i + 1, [...picked, rows]));
+      // 各行尽量宽，但谁也别比最矮的那行高出太多；同一行折出来的一样高
+      let size = picked.map((rows) => Math.min((S.W * 0.88) / Math.max(...rows.map(wide)), S.H * 0.3));
+      size = size.map((v) => Math.min(v, Math.min(...size) * 1.35));
+      const all = picked.reduce((s, rows, j) => s + rows.length * size[j] * LEAD, 0);
+      const k = Math.min(1, (S.H * tall) / all);
+      const n = picked.flat().length;
+      const score = Math.min(...size) * k * 0.84 ** (n - lines.length); // 多折一行，字得大两成才值
+      if (!best || score > best.score) best = { score, picked, size: size.map((v) => v * k), all: all * k };
+    };
+    walk(0, []);
+    const where = new Map();
+    let y = S.H * 0.35 - best.all / 2 - S.O[1];
+    best.picked.forEach((rows, j) => {
+      const s = best.size[j];
+      for (const row of rows) {
+        let x = (-wide(row) / 2) * s;
+        row.forEach((A, i) => {
+          x += i ? A.gap * s : 0;
+          where.set(A, { x: x + A.at[0] * s, y: y + (LEAD / 2 + A.at[1]) * s, s });
+          x += A.a * s;
+        });
+        y += s * LEAD;
+      }
+    });
+    const wall = Math.max(...best.picked.map((rows, j) => Math.max(...rows.map(wide)) * best.size[j]));
+    where.box = { x: 0, y: S.H * 0.35 - S.O[1], w: wall, h: best.all };
+    if (plans.size > 12) plans.clear();
+    plans.set(id, where);
+    return where;
   };
   /** 离最近的火星多远，单位是火星的平均间隔 */
   const gaps = (sparks, p) => {
@@ -668,20 +733,12 @@ void main(){
     const U = 0.53 * Math.hypot(Math.min(W * 0.93, tall), tall);
     return { W, H, hz, O, tall, U, D: U * 3.3, deep: hz - O[1] };
   };
-  /** 画（或一行字）在夜空里摆多大、摆哪儿；R 是它炸开的那个球多大 */
+  /** 画（或一发字）在夜空里摆多大、摆哪儿；R 是它炸开的那个球多大 */
   const seat = (A, S) => {
     if (A.word) {
-      // 几行字一起挂着：各自尽量宽，但谁也别比最矮的那行高出太多
-      const set = rows.filter((o) => o.set === rows[A.row].set);
-      const at = set.indexOf(rows[A.row]);
-      let hs = set.map((o) => Math.min((S.W * 0.88 * o.h) / o.w, S.H * 0.3));
-      hs = hs.map((v) => Math.min(v, Math.min(...hs) * 1.35));
-      const all = hs.reduce((a, b) => a + b);
-      const k = Math.min(1, (S.H * 0.46) / all);
-      const h = hs[at] * k;
-      const w = (h * A.p.w) / A.p.h;
-      const y = S.H * 0.35 + k * (hs.slice(0, at).reduce((a, b) => a + b, 0) - all / 2) + h / 2 - S.O[1];
-      return { w, h, x: 0, y, R: GIRTH * Math.hypot(w, h) };
+      const { x, y, s } = compose(A.set, S).get(A);
+      const [w, h] = [(A.p.w / EM) * s, (A.p.h / EM) * s];
+      return { w, h, x, y, R: Math.max(GIRTH * Math.hypot(w, h), 1.05 * s) };
     }
     const f = kit.fit(A.p);
     const m = Math.min(S.tall / f.h, (S.W * 0.93) / f.w, 1);
@@ -706,7 +763,7 @@ void main(){
 
   let art = load(0);
   await art.ready;
-  const words = spec.wish.map(letters);
+  const words = sets.map((lines, i) => lines.flat().map((A, k, all) => ink(A, i * 9 + k, all.length)));
 
   /* ── 节目单 ── */
   // 一条 cue 是一发：at 是点火的时刻，up 是升空用几秒，炸开后的样子由种类定。画面只看 T 和这张单子
@@ -871,12 +928,13 @@ void main(){
         blast(p, P.R * (0.2 + 0.7 * b) * p[2], [1, 0.7, 0.4], Math.exp(-b / 0.055));
         sparks(q, q.mode, b, C);
         const dim = q.mode === 2 ? 1 - soft(home, home + 1.4, T) : 1;
-        const mid = onto([P.x, P.y, 0]);
-        keep = [mid[0] * Q, mid[1] * Q, (P.w / 2) * V.M * Q, (P.h / 2) * V.M * Q];
+        const box = q.A.word ? compose(q.A.set, S).box : P; // 一拨字一起让：旁边那发的花冠也别盖住字
+        const mid = onto([box.x, box.y, 0]);
+        keep = [mid[0] * Q, mid[1] * Q, (box.w / 2) * V.M * Q, (box.h / 2) * V.M * Q];
         veil = (q.A.sparks.bare ? 0.8 : 0.94) * soft(q.form - 1.9, q.form - 0.4, b);
-        star({ ...KINDS.crown, n: clan.w, clan, R: P.R, c1: mixed(GOLD, hue, 0.12), c2: GOLD, seed: q.seed }, C, C, b);
+        star({ ...KINDS.crown, n: clan.w, clan, R: P.R, c1: mixed(GOLD, hue, 0.12), c2: GOLD, seed: q.seed }, C, C, b, clamp(1 / Math.sqrt(q.of || 1), 0.35, 1)); // 一拨发数多，每颗撒得少一点
         veil = 0;
-        if (!q.A.word) star({ ...KINDS.core, R: P.R * 0.44, c1: hue, c2: two, seed: q.seed + 1 }, C, C, b);
+        if (!q.A.word || tints) star({ ...KINDS.core, R: P.R * 0.44, c1: hue, c2: two, seed: q.seed + 1 }, C, C, b, q.A.word ? 0.6 : 1);
         lamp(p, P.R, [1, 0.72, 0.45], 0.4 * Math.exp(-b / 0.16));
         lamp(p, P.R * 1.35, mixed(hue, GOLD, 0.7), (0.3 + 0.8 * Math.exp(-b / 0.9)) * soft(0, 0.2, b) * Math.exp(-b / 3) * dim);
         smoky(puffs, p, P.R, b, q.seed, 0.5);
@@ -962,8 +1020,9 @@ void main(){
   const pick = (list) => list[Math.floor(dice() * list.length)];
   /** 一发小烟花。x、y 是炸点，以 sky().U 计；t 是炸开的时刻 */
   const flower = (type, [x, y], R, t, { c1, c2, up = 0.95, from = 0.45, k = 1, own } = {}) => {
-    c1 ??= pick(art.hues);
-    c2 ??= dice() < 0.5 ? c1 : pick([...art.hues, GOLD, SILVER]);
+    const H = tints || art.hues;
+    c1 ??= pick(H);
+    c2 ??= dice() < 0.5 ? c1 : pick([...H, GOLD, SILVER]);
     const a = [(dice() - 0.5) * 1.1, 0.75 + dice() * 0.5, 0.62 + dice() * 0.35]; // 环朝着人斜过来，不会侧成一条线
     const n = Math.hypot(...a);
     return { kind: 'flower', type, at: t - up, up, C: [x, y, (dice() - 0.5) * 0.5], L: [x * from + (dice() - 0.5) * 0.2, 0], R, c1, c2, axis: a.map((v) => v / n), k, own, seed: 3 + Math.floor(dice() * 900) };
@@ -986,7 +1045,7 @@ void main(){
   ];
   /** 放 n 发小烟花，第一发在 t 炸开；多于十发的，最后六发排成一排。返回最后一发炸开的时刻 */
   const barrage = (list, t, n) => {
-    const H = art.hues;
+    const H = tints || art.hues;
     const row = n >= 10 ? 6 : 0;
     for (let k = 0; k < n - row; k++) {
       const [type, u, v, R, gap] = SCORE[k % SCORE.length];
@@ -1019,11 +1078,13 @@ void main(){
       if (words.length) {
         const n = Math.round(spec.flowers * 0.4);
         if (n) t = barrage(list, t + 0.9, n) - 0.2;
-        for (let i = 0; i < words.length; i += few) {
-          const set = words.slice(i, i + few);
-          const more = set.length - 1;
-          set.forEach((w, k) => list.push({ kind: 'art', at: t + k * 0.55, up: 1.05, A: w, mode: 1, form: RISE, hold: 2 + 0.55 * (more - k), L: [(k % 2 ? 0.12 : -0.12) * Math.sign(more), 0], seed: 7 + list.length * 4 }));
-          t += more * 0.55 + 1.05 + RISE + 1.7;
+        for (const set of words) {
+          // 一个字一发，一声接一声地上去；先上去的落得久一点，挂齐了再一起烧尽
+          const beat = set.length > 1 ? clamp(1.5 / (set.length - 1), 0.2, 0.42) : 0;
+          const more = beat * (set.length - 1);
+          const S = sky();
+          set.forEach((A, k) => ((late) => list.push({ kind: 'art', at: t + k * beat, up: 1.05, A, mode: 1, form: RISE + late, hold: 2.3 + late, L: [(seat(A, S).x * 0.6) / S.U, 0], seed: 7 + list.length * 4, of: set.length }))((more - k * beat) / 2));
+          t += more + 1.05 + RISE + 1.9;
         }
         if (spec.flowers - n) t = barrage(list, t + 0.3, spec.flowers - n) - 0.5;
       } else if (spec.flowers) t = barrage(list, t + 1.1, spec.flowers) - 0.5;
@@ -1114,19 +1175,19 @@ void main(){
     for (const q of cues) {
       if (!q.up) continue;
       const boom = q.at + q.up;
-      const pan = q.C ? clamp((q.C[0] / half) * 0.75, -0.8, 0.8) : 0;
-      const k = q.A ? 1 : clamp(q.R / 0.5, 0.3, 1);
+      const pan = clamp(((q.C ? q.C[0] : q.L[0] / 0.6) / half) * 0.75, -0.8, 0.8);
+      const k = q.A ? (q.of || 1) ** -0.3 : clamp(q.R / 0.5, 0.3, 1);
       if (hit(q.at)) {
-        shot(tape.launch, { gain: q.A ? 0.75 : 0.45 * k, rate: 0.85, low: 2200, pan: pan * 0.5 });
-        if (q.A || (q.up > 0.8 && dice() < 0.4)) shot(tape.whistle, { gain: q.A ? 0.2 : 0.07, rate: 0.95, low: 5000, dur: q.up - 0.1, pan: pan * 0.7, wait: 0.06 }); // 小的不是发发都带哨
+        shot(tape.launch, { gain: q.A ? 0.75 * k : 0.45 * k, rate: 0.85, low: 2200, pan: pan * 0.5 });
+        if (q.A || (q.up > 0.8 && dice() < 0.4)) shot(tape.whistle, { gain: q.A ? 0.2 * k : 0.07, rate: 0.95, low: 5000, dur: q.up - 0.1, pan: pan * 0.7, wait: 0.06 }); // 小的不是发发都带哨
       }
       if (hit(boom)) {
         const wait = q.A ? 0.03 : 0.05 + 0.06 * dice();
         if (q.A) {
-          shot(tape.burst, { gain: 1.3, rate: 0.85, low: 6500, pan, wait });
+          shot(tape.burst, { gain: 1.3 * k, rate: 0.85, low: 6500, pan, wait });
           // 对岸的山把它滚回来，一声比一声闷
-          shot(tape.burst, { gain: 0.8, rate: 0.66, low: 520, rise: 0.25, pan: -0.35, wait: 0.35 });
-          shot(tape.burst, { gain: 0.5, rate: 0.55, low: 380, rise: 0.6, pan: 0.35, wait: 1.1 });
+          shot(tape.burst, { gain: 0.8 * k, rate: 0.66, low: 520, rise: 0.25, pan: -0.35, wait: 0.35 });
+          shot(tape.burst, { gain: 0.5 * k, rate: 0.55, low: 380, rise: 0.6, pan: 0.35, wait: 1.1 });
         } else shot(tape.pop, { gain: k, rate: 1.2 - 0.3 * k, low: 7000, pan, wait });
         // 金的余烬飘下来，先密密地噼啪一阵，快落尽了只剩零星几声；彩色的星没有尾巴，不响
         const glow = q.A ? 1 : { willow: 0.6, palm: 0.35, crackle: 1 }[q.type];
@@ -1135,7 +1196,7 @@ void main(){
           shot(tape.ember, { gain: 0.16 * glow * k, rate: 0.8 + 0.3 * dice(), pan, wait: 1.7 });
         }
       }
-      if (q.mode === 1 && hit(boom + q.form + q.hold)) shot(tape.ember, { gain: 0.12, rate: 0.8 + 0.3 * dice() });
+      if (q.mode === 1 && hit(boom + q.form + q.hold)) shot(tape.ember, { gain: 0.12 * k, rate: 0.8 + 0.3 * dice() });
     }
   };
 
@@ -1197,7 +1258,7 @@ void main(){
   const plan = program();
   const shows = plan.list.filter((c) => c.A && c.up);
   // 检查图要看的：第一张画、每一拨字、再是别的画，各在刚落到位的时候
-  const look = [shows[0], ...shows.filter((c) => c.A.word && rows[c.A.row].set !== rows[c.A.row + 1]?.set), ...shows.slice(1, -1).filter((c) => !c.A.word)].slice(0, 5);
+  const look = [shows[0], ...words.map((set) => shows.findLast((c) => set.includes(c.A))), ...shows.slice(1, -1).filter((c) => !c.A.word)].slice(0, 5);
   return {
     step,
     paint,
@@ -1207,7 +1268,7 @@ void main(){
     release,
     async size(settled) {
       if (!settled) return;
-      for (const A of [...shelf.values(), ...words]) A.sparks?.aim(ballOf(A, A.sparks.ball.stars));
+      for (const A of [...shelf.values(), ...words.flat()]) A.sparks?.aim(ballOf(A, A.sparks.ball.stars));
       for (const A of shelf.values()) if (A.pic) await dress(A);
     },
     quiet: () => !on && !kit.at.down,

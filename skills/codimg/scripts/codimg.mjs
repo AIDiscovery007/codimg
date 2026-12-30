@@ -49,7 +49,7 @@ const HELP = `codimg —— 把任意图片逆向成纯代码画面（坐标一�
         --grain [倍数]              原图盖着均匀的胶片颗粒或扫描线，而且要放大、出 4K 或做动态版时才加：只描干净的画，颗粒按原图的强弱、粗细用公式现算。--grain 0.6 淡一些，--grain 0 只去掉不加回去。平时别加，probe 和 trace 认出这种图会提醒
         --closeup                  厚涂、照片要放大看或做动态版时加：细线凑近了还是连着的（原尺寸约低 1 dB；线稿本来就这样，不用加）
         --title 标题  --bg '#14161a'  --max-regions 160000  --no-dechroma
-        --no-credit                网页角落不放 made with codimg 那行小字；layers 也能用
+        --no-credit                网页角落不放 codimg 的文字 logo；layers 也能用
   icons <合集图> -o 目录/            一张图里的整套图标 → 每个一个透明底的 SVG：画布一样大、线条是真的 stroke、全套共用一组颜色，外加一张对照总览
         --names home,search,…     文件名，按总览上的编号顺序；--size 96 画布边长；--hollow 8,12 这几个里被线条围住的底色镂空，--cutout-all 全部镂空；单色图标自动镂空，--current 把颜色写成 currentColor
         --grid 24                  换到 24×24 的网格上（前端图标库的惯例），线宽取常见的值；--preview 预览.html 深浅两种底色、各种大小的预览页

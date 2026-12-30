@@ -27,7 +27,8 @@ const FILES = {
 };
 const RUNTIME = ['ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'];
 const at = (name) => path.join(HOME, name);
-const sum = (file) => {
+/** 一个文件的 sha256 */
+export const sum = (file) => {
   const h = createHash('sha256');
   const [fd, buf] = [fs.openSync(file, 'r'), Buffer.alloc(1 << 22)];
   for (let n; (n = fs.readSync(fd, buf)); ) h.update(buf.subarray(0, n));
@@ -37,7 +38,7 @@ const sum = (file) => {
 const there = (name) => fs.existsSync(at(name)) && fs.statSync(at(name)).size === FILES[name][1];
 
 /** 先用 curl：它认系统的代理，断了能接着下。没有 curl 再用自带的 fetch */
-async function grab(url, to) {
+export async function grab(url, to) {
   try {
     execFileSync('curl', ['-fsSL', '--retry', '3', '--connect-timeout', '20', '-C', '-', '-o', to, url], { stdio: ['ignore', 'ignore', 'pipe'] });
   } catch (e) {

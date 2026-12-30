@@ -3,7 +3,7 @@
    每张卡是一组弹簧（位置、远近、三个角度、明暗），每一步只给它们定目标，所以半路换目标、连点、改窗口都接得上。
    画多了分成几包：P 是手上这包，cards、N、L 是它的卡、张数、摆放；别的包躺在拆包台上，拿起哪包就换成哪包。
    一帧：垫子 → 台上的包和看过的卡 → 手上的包和卡，都画到离屏图上，亮处柔化后加回来。
-   卡怎么闪在 foil.js，包怎么裹在 wrap.js，垫子和影子在 mat.js，声音在 voice.js；世界单位和镜头的约定写在 foil.js 开头 */
+   卡怎么闪在 foil.js，包怎么裹在 wrap.js，红包怎么折、怎么掀在 envelope.js，垫子和影子在 mat.js，声音在 voice.js；世界单位和镜头的约定写在 foil.js 开头 */
 codimgStage(async (kit) => {
   const { gl, spec, clamp, mix, ease, at } = kit;
   const D = 2.6;
@@ -11,6 +11,9 @@ codimgStage(async (kit) => {
   const RUN = 1.7; // 星卡翻开后，亮线跑遍全身要几秒
   const foil = packFoil(kit, { D });
   const wrap = packWrap(kit, { D, seed: spec.seed });
+  const envelope = spec.packs.some((p) => p.cover?.kind === 'envelope') && packEnvelope(kit, { D, seed: spec.seed, sky: wrap.sky });
+  /** 这一包是锡纸的还是红包 */
+  const shell = (p) => (p.cover?.kind === 'envelope' ? envelope : wrap);
   const mat = packMat(kit, { D, shade: foil.shadow });
   const cover = packCover(kit);
   const hear = packVoice(kit);
@@ -73,12 +76,12 @@ void main(){int k=gl_VertexID;vec2 c=vec2(k==1||k==2||k==4?1.:-1.,k==2||k==4||k=
  gl_Position=vec4((p+c*(1.5+4.*h1(id+2.2))*uPx)*vec2(2./uWide,2.),0.,1.);}`,
     `in vec2 q;in float a;out vec4 o;uniform vec4 uCol;void main(){float r=dot(q,q);o=vec4(uCol.rgb*uCol.a*a*exp(-r*3.5)*max(0.,1.-r),0.);}`,
   );
-  // 撕开时掉下来的箔屑：一片片翻着跟头，正对着灯的那一下闪一闪
-  const BITS = 30;
+  // 撕开时掉下来的箔屑：一片片翻着跟头，正对着灯的那一下闪一闪。红包飘出来的是金箔，背着光也是金的，uLow 是最暗有多亮
+  const BITS = envelope ? 48 : 30;
   const BIT = kit.prog(
-    `uniform vec4 uAt[${BITS}],uTurn[${BITS}];uniform vec2 uView;uniform float uD;out vec2 q;out float vLit,vAl;
+    `uniform vec4 uAt[${BITS}],uTurn[${BITS}];uniform vec2 uView;uniform float uD,uLow;out vec2 q;out float vLit,vAl;
 void main(){int k=gl_VertexID;vec2 c=vec2(k==1||k==2||k==4?1.:-1.,k==2||k==4||k==5?1.:-1.);vec4 a=uAt[gl_InstanceID],r=uTurn[gl_InstanceID];q=c;vAl=r.w;
- float s=sin(r.x),t=cos(r.x),u=sin(r.y),v=cos(r.y);vec3 X=vec3(v,u*s,-u*t),Y=vec3(0.,t,s),n=cross(X,Y);vLit=.25+1.6*pow(abs(dot(n,normalize(vec3(-.3,.6,.75)))),9.);
+ float s=sin(r.x),t=cos(r.x),u=sin(r.y),v=cos(r.y);vec3 X=vec3(v,u*s,-u*t),Y=vec3(0.,t,s),n=cross(X,Y);vLit=uLow+1.6*pow(abs(dot(n,normalize(vec3(-.3,.6,.75)))),9.);
  vec3 w=a.xyz+(X*c.x+Y*c.y*r.z)*a.w;gl_Position=vec4(w.xy*uView,0.,1.-w.z/uD);}`,
     `in vec2 q;in float vLit,vAl;out vec4 o;uniform vec3 uCol;void main(){vec2 d=abs(q)+vec2(.18*q.y,.0);float al=clamp((1.-max(d.x,d.y))/max(fwidth(q.x),1e-3),0.,1.)*vAl;o=vec4(uCol*vLit*al,al);}`,
   );
@@ -120,7 +123,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   for (const p of packs) {
     p.logo = p.cover?.logo && cover.emblem(p.cover.logo);
     const rows = spec.ranks.map(([code, kinds]) => [code, kit.t('rank' + code), kinds.map((k) => kit.t(k)).join(' · ')]);
-    p.ink = wrap.ink({ name: p.cover ? spec.packs[p.k].name : p.name, mark: p.logo || cover.OWN.word, count: p.n, label: kit.t('packed', p.name, p.n), rows, foot: p.cover ? '' : kit.t('foot'), pen: p.cover && (PACK_COVER[p.cover.kind].pen || p.cover.ink[4]) });
+    p.ink = wrap.ink({ name: p.cover ? spec.packs[p.k].name : p.name, mark: p.logo || cover.OWN.word, count: p.n, label: kit.t('packed', p.name, p.n), rows, foot: p.cover ? '' : kit.t('foot'), pen: p.cover && (PACK_COVER[p.cover.kind]?.pen || p.cover.ink[4]), plain: !!shell(p).up });
   }
 
   /* ── 摆放：一切尺寸跟着原画在窗口里的位置走，所以窗口什么形状都对 ── */
@@ -276,7 +279,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       const px = Math.min(p.L.u * kit.H * 1.15, kit.low ? 560 : 1000);
       if (!p.cover || (p.coat && Math.abs(Math.log(px / p.coat.px)) < 0.3)) continue;
       const old = p.coat;
-      p.coat = await cover.make(p.cover, { B: [(p.L.pack * p.a) / 2 / p.L.u, p.L.pack / 2 / p.L.u], px, logo: p.logo });
+      p.coat = shell(p).up ? envelope.coat(p.cover, { px, mark: p.logo }) : await cover.make(p.cover, { B: [(p.L.pack * p.a) / 2 / p.L.u, p.L.pack / 2 / p.L.u], px, logo: p.logo });
       old?.drop();
     }
   };
@@ -284,7 +287,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   if (!blind) await dressUp();
   const faces = kit.pics.map(() => null);
   let deep = [0.05, 0.07, 0.12];
-  const tone = { cloth: packs[0].cover?.cloth || [0.09, 0.1, 0.13], glow: [1, 0.95, 0.85] };
+  const tone = { cloth: packs[0].cover?.cloth || [0.09, 0.1, 0.13], glow: packs[0].cover?.glow || [1, 0.95, 0.85] };
   let glare = packs[0].lum; // 眼前的东西本身有多亮：亮的泛光少加，不然白卡糊成一团光
   const fail = (e) => {
     console.error(e);
@@ -312,7 +315,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   /** 趁人还在看包，把等会儿要用的都彩排一遍：先是撕开时露面的，再是一种种卡面，照翻的先后。编过一次浏览器就记住了，只有头一回打开慢 */
   const warmup = async (F) => {
     const covers = new Map(packs.filter((p) => p.coat).map((p) => [p.coat.kind, p]));
-    for (const p of covers.values()) await wrap.ready(outfit(p, packAt(p)));
+    for (const p of covers.values()) await shell(p).ready(outfit(p, packAt(p)));
     const kinds = new Map(packs.flatMap((p) => p.cards.map((c) => [c.kind, foil.card(F, { kind: c.kind, tier: c.tier, a: frame(p, c) })])));
     await foil.rehearse([...kinds.values()]);
   };
@@ -514,31 +517,37 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     kit.hint(kit.t(key), hold);
   };
   const label = () => {
-    if (mode === 'puff') return M > 1 ? 'deal' : 'tear';
+    if (mode === 'puff') return M > 1 ? 'deal' : shell(P).up ? 'unseal' : 'tear';
     if (mode === 'table') return done() ? 'back' : 'pick';
     if (mode === 'deck') return held < 0 ? 'flip' : 'next';
     if (mode === 'star') return !cards[N - 1].seen ? 'flip' : N > 1 ? 'group' : M > 1 ? 'stow' : 'back';
     if (mode === 'show') return M > 1 ? 'stow' : 'back';
-    return { pic: 'open', pack: 'tear', rise: 'flip', stow: 'stow', back: 'back' }[mode];
+    return { pic: 'open', pack: shell(P).up ? 'unseal' : 'tear', rise: 'flip', stow: 'stow', back: 'back' }[mode];
   };
   const main = () => kit.main(kit.t(label()), advance);
 
   /** 指针在哪（世界单位，z = 0 的平面上） */
   const where = () => [(at.px - kit.W / 2) / kit.H, (kit.H / 2 - at.py) / kit.H];
-  /** 手指在封口线的哪儿：0 左头，1 右头 */
+  /** 手指在封口线的哪儿：0 左头，1 右头。红包往上掀，看的是高低：舌尖在底下是 0，翻到顶上去是 1 */
   const along = () => {
-    const [a, b] = [flat(wrap.seam(0))[0], flat(wrap.seam(1))[0]];
-    return (where()[0] - a) / (b - a || 1);
+    const k = shell(P).up ? 1 : 0;
+    const [a, b] = [0, 1].map((t) => flat(shell(P).seam(t))[k]);
+    return (where()[k] - a) / (b - a || 1);
   };
   /** 自己撕：拉到一半顿一下，再一口气扯断 */
   const haul = (u) => (u < 0.42 ? 0.46 * ease(u / 0.42) : u < 0.6 ? 0.46 : 0.46 + 0.57 * clamp((u - 0.6) / 0.4) ** 1.7);
+  const STICK = 0.13; // 红包掀到这里，火漆才脱开（同 envelope.js）
+  const TIP = 0.62; // 封舌过了这里，自己翻过去
+  const LIFT = 1.5; // 手指往上走一点，封舌多掀几成：不用拉到顶
+  /** 自己掀：纸先拱起来，火漆绷住一下，脱开以后一气翻过去 */
+  const peel = (u) => (u < 0.36 ? 0.115 * ease(u / 0.36) : u < 0.48 ? 0.115 + 0.02 * ((u - 0.36) / 0.12) : 0.135 + 0.9 * ease((u - 0.48) / 0.52));
 
   /* ── 包 ── */
   const POSE = ['x', 'y', 'z', 's', 'yaw', 'pitch', 'roll'];
   const FAINT = 0.62; // 扔在一边的空包暗一点，不抢眼
   /** 躺在垫子上 (X, Y)，转 roll，离垫子 up */
   const lying = (p, X, Y, roll, { up = 0, s = p.s, full = 1 } = {}) => {
-    const [x, y, z] = mat.onto(X, Y, (wrap.thick(p.n) * p.L.u * s * full) / 2 + up);
+    const [x, y, z] = mat.onto(X, Y, (shell(p).thick(p.n) * p.L.u * s * full) / 2 + up);
     return { x, y, z, s, yaw: 0, pitch: -mat.tilt, roll };
   };
   /** 躺在台上自己的位置；指着它就抬起来一点、朝人歪过来 */
@@ -574,15 +583,20 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       gone: 0,
       full: 1,
     };
+    // 红包一边掀，口子一边张开，里头的光一边漏出来；翻卡的时候接着往上走
+    const [ajar, warm] = shell(P).up ? [0.35 * ease((tear - 0.35) / 0.6), 0.8 * ease((tear - 0.25) / 0.6)] : [0, 0];
+    if (mode === 'pack') [p.open, p.light] = [ajar, warm];
+    const sink = shell(P).up ? 0.24 * L.h0 * ease((tear - 0.2) / 0.8) : 0; // 红包往下让一点：封舌翻上去才不出窗口
+    p.y -= sink;
     const calm = { ...p }; // 卡跟的是掉下去之前的包
     if (mode === 'rise') {
       // 口子张开，光漏出来；卡出去以后，包瘪了，往后一仰拿开
       const f = Math.max(0, since - 0.72);
-      p.open = ease(since / 0.35);
-      p.light = ease(since / 0.25) * (1 - ease((since - 0.8) / 0.5));
+      p.open = mix(ajar, 1, ease(since / 0.35));
+      p.light = mix(warm, 1, ease(since / 0.25)) * (1 - ease((since - (warm ? 1.05 : 0.8)) / 0.5));
       p.gone = clamp(since / 1.15);
       p.full = 1 - ease((since - 0.45) / 0.5);
-      p.y = calm.y -= 0.27 * L.h0 * ease((since - 0.15) / 0.7); // 卡往上出，包往下让：卡才不会顶出窗口
+      p.y = calm.y -= ((shell(P).up ? 0.32 : 0.27) * L.h0 - sink) * ease((since - 0.15) / 0.7); // 卡往上出，包往下让：卡才不会顶出窗口
       // 往下一抽，卡就出来了，随手扔到一边
       const to = dumped(P);
       const e = ease(f / 0.68);
@@ -611,8 +625,13 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     return to;
   };
   const outfit = (p, q, more) => ({ art: p.art, cover: p.coat, seal: q.seal ?? 1, time: clock, crop: p.crop, ink: p.ink, cards: p.n, flip: p.k % 2 === 1, x: q.x, y: q.y, z: q.z, R: q.R, w: q.w, h: q.h, wrap: q.wrap ?? 1, glow: tone.glow, ...more });
-  const dress = (...look) => wrap.set(outfit(...look));
-  const dressed = () => dress(P, pack, { tear, dir: way || 1, pull: pull.v, gone: pack.gone, open: pack.open, light: pack.light, full: pack.full ?? 1, dim: (pack.dim ?? 1) * (1 - 0.14 * P.lum * (pack.wrap ?? 1)) });
+  const dress = (p, ...look) => shell(p).set(outfit(p, ...look));
+  const dressed = () => dress(P, pack, { tear, dir: way || 1, pull: pull.v, gone: pack.gone, open: pack.open, light: pack.light, full: pack.full ?? 1, after: mode === 'rise' ? since : 0, sweep: hinting(), dim: (pack.dim ?? 1) * (1 - 0.14 * P.lum * (pack.wrap ?? 1)) });
+  /** 等人动手的时候，封口上隔一会儿走过一道亮光：从这儿撕。没有就是 null，有就是走到几成 */
+  const hinting = () => {
+    const g = mode === 'pack' && !tear && !twist && Math.abs(spin.v) < 0.2 && !P.from ? (since % 2.8) / 0.8 : 2;
+    return g < 1 ? ease(g) : null;
+  };
   const lay = () => {
     if (mode !== 'puff' && mode !== 'pack' && mode !== 'rise') return (pack = null);
     pack = packAt(P);
@@ -635,13 +654,14 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     shut = false;
     kit.hint('');
   };
-  /** 从撕口上崩出来几片箔屑 */
-  const shed = (n) => {
-    const [x, y, z] = wrap.seam(way > 0 ? tear : 1 - tear);
+  /** 从撕口上崩出来几片箔屑。from 给一个 0..1 的数，说从哪儿出来：写了就是红包口子里跟着光飘起来的金箔，轻，落得慢 */
+  const shed = (n, from) => {
     for (let i = 0; i < n * live; i++) {
       if (bits.length >= BITS) bits.shift();
+      const [x, y, z] = from ? from((i + roll()) / n) : shell(P).seam(way > 0 ? tear : 1 - tear);
       const [a, b, c, d] = [roll(), roll(), roll(), roll()];
       bits.push({ x, y, z: z + 0.01, vx: (a - 0.5) * 0.5 + way * 0.12, vy: 0.12 + 0.4 * b, vz: 0.1 + 0.45 * c, rx: 6 * a, ry: 6 * b, wx: 16 * (c - 0.5), wy: 18 * (d - 0.5), long: 0.25 + 0.75 * c, size: L.u * (0.006 + 0.014 * d * d), t: 0, down: false });
+      if (from) Object.assign(bits.at(-1), { light: true, vx: 2.6 * (a - 0.5), vy: 0.5 + 2.3 * b * b, vz: 0.05 + 0.6 * c, size: L.u * (0.007 + 0.03 * d * d) });
     }
   };
 
@@ -788,12 +808,13 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       const [x, y] = flat([v.x, v.y, v.z]);
       return q.off.v < 0.2 && covers(p, { ...v, x, y }, q.L.pack * q.s * q.a, q.L.pack * q.s * 1.06);
     });
-  // 按下去会捏住什么：包的上半截（撕）、下半截（转着看），或者牌堆最上面那张（用手翻）
+  // 按下去会捏住什么：包的上半截（撕，红包是掀）、下半截（转着看），或者牌堆最上面那张（用手翻）
   const grabs = (x, y) => {
     if (mode === 'pack' && pack && !puller) {
       const [dx, dy] = [Math.abs(x - pack.x), y - pack.y];
       const front = Math.cos(spin.v) > 0.6;
-      if (front && dx < pack.w * 0.62 && dy > pack.h * 0.22 && dy < pack.h * 0.64) return 'seam';
+      const low = shell(P).up ? 0.1 * pack.h - 0.18 * Math.min(pack.w, pack.h) : 0.22 * pack.h; // 红包：整片封舌连着火漆
+      if (front && dx < pack.w * 0.62 && dy > low && dy < pack.h * 0.64) return 'seam';
       return !tear && dx < pack.w * 0.55 && Math.abs(dy) < pack.h * 0.6 ? 'body' : null;
     }
     return mode === 'deck' && held < 0 && !taps && cards[top].C && hit(cards[top], [x, y]) ? 'card' : null;
@@ -833,7 +854,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       c.fine?.tex.drop();
       Object.assign(c, { role: 'in', age: 0, seen: false, flash: 0, ran: 0, pace: 1, hand: null, set: false, down: true, fine: null, home: null });
     }
-    hear.heavy(N);
+    hear.heavy(N, shell(P).up);
   };
   const reset = () => {
     take(packs[0]);
@@ -885,8 +906,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       held = N - 1;
       [close, leaving, trade] = [false, false, null];
       for (const c of cards) Object.assign(c, { role: c.star ? 'held' : 'fan', age: 9, seen: true });
-      hear.pickup({ pan: pan(p.x0) });
-      hear.heavy(N);
+      hear.pickup({ pan: pan(p.x0), paper: shell(p).up });
+      hear.heavy(N, shell(P).up);
       return together();
     }
     leave(p, 0.7);
@@ -894,7 +915,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     renew();
     [mode, since] = ['pack', 0];
     turned = clock + 0.35;
-    hear.pickup({ pan: pan(p.x0) });
+    hear.pickup({ pan: pan(p.x0), paper: shell(p).up });
     kit.hint(kit.t('packed', p.name, N), 2.4);
     lineup();
     print();
@@ -1033,7 +1054,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       p.t += dt * rate;
       if (!p.landed && p.from && p.t > p.from.dur * (p.from.dealt ? 0.5 : 0.8)) {
         p.landed = true;
-        hear.dealt({ pan: pan(p.x0), n: p.n });
+        hear.dealt({ pan: pan(p.x0), n: p.n, paper: shell(p).up });
       }
       if (p.from && p.t >= p.from.dur) p.from = null;
       spring(p.off, clear && p !== P ? 1 : 0, 6.5, 0.95, dt);
@@ -1047,7 +1068,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         if (M > 1) deal();
         else {
           [mode, since, rate] = ['pack', 0, 1];
-          tip('pull', 7);
+          tip(shell(P).up ? 'lift' : 'pull', 7);
           if (eager) rip();
         }
       }
@@ -1073,31 +1094,44 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
 
     if (mode === 'puff' || mode === 'pack') {
       const soft = mode === 'puff' ? ease(since / 1.5) : 1;
-      const tug = grip?.way || puller;
+      const lifting = shell(P).up && tear > 0;
+      const tug = !shell(P).up && (grip?.way || puller);
       const free = twist || Math.abs(spin.v) > 0.3 ? 0.3 : 1;
       spring(lean.x, (seen || acting ? tilt.x * 0.31 * free : 0) * soft * (live || 0.3) + (tug ? way * 0.1 * (tear - 0.5) : 0), 7, 0.36, dt);
-      spring(lean.y, (seen || acting ? -tilt.y * 0.12 : 0) * soft * (live || 0.3), 7, 0.4, dt);
+      spring(lean.y, (seen || acting ? -tilt.y * 0.12 : 0) * soft * (live || 0.3) * (lifting ? 0.3 : 1) + (lifting ? (tear < STICK ? 0.5 * tear : 0.17 * ease(tear / 0.7)) : 0), 7, 0.4, dt); // 掀封舌：上边朝人带过来，看得见口子里头
       spring(lean.r, tug ? -way * 0.035 * (1 - tear) : 0, 9, 0.4, dt);
     }
     if (mode === 'pack') {
+      const up = shell(P).up;
       // 转着看：拖着的时候跟手，松手停到离得近的那一面
       spring(spin, twist ? twist.to : spinTo, twist ? 26 : 8, twist ? 1 : 0.62, dt);
       if (puller && Math.abs(spin.v - spinTo) < 0.4 && !P.from) {
         puller.t += dt * rate;
-        tearTo = Math.max(tearTo, puller.from + (1.03 - puller.from) * haul(clamp(puller.t / 1.15)));
+        const u = clamp(puller.t / (up ? 1.3 : 1.15));
+        tearTo = Math.max(tearTo, up ? (puller.from > STICK ? mix(puller.from, 1.03, ease(1.6 * u)) : peel(u)) : puller.from + (1.03 - puller.from) * haul(u));
       }
-      // 涩：攒够一小段才撕开一截，每一截包都跟着一抖
-      if (tearTo - tearGoal > snag) {
+      // 涩：攒够一小段才撕开一截，每一截包都跟着一抖。红包的纸是顺的
+      if (up) tearGoal = tearTo;
+      else if (tearTo - tearGoal > snag) {
         tearGoal = tearTo - snag * 0.2;
         snag = 0.006 + 0.03 * roll();
         lean.x.d += way * 0.22 * live;
         lean.r.d -= way * 0.12 * live;
       }
-      if (tear >= 0.9) tearGoal = 1.03; // 过了九成，自己断开
+      const past = tear >= (up ? TIP : 0.9);
+      if (past) tearGoal = 1.03; // 过了九成，自己断开
       const from = tear;
-      tear = Math.min(1, tear + (tearGoal - tear) * (1 - Math.exp(-dt * (tear >= 0.9 ? 26 : 20))));
+      tear = clamp(tear + (tearGoal - tear) * (1 - Math.exp(-dt * (up ? (past ? 9 : 18) : past ? 26 : 20))), 0, 1);
       ripped += tear - from;
-      if (ripped > 0.014 && clock - ripAt > 0.034) {
+      if (up) {
+        if (from < STICK && tear >= STICK) {
+          // 火漆脱开的那一下：啪一声，溅出几点金屑，包跟着一弹
+          lay();
+          hear.unseal();
+          shed(9);
+          lean.y.d -= 1.1 * live;
+        } else if (from < TIP && tear >= TIP) hear.turn(), shed(10, shell(P).mouth);
+      } else if (ripped > 0.014 && clock - ripAt > 0.034) {
         lay();
         hear.rip({ speed: clamp(ripped / (clock - ripAt) / 1.5), pan: ((way > 0 ? tear : 1 - tear) * 2 - 1) * 0.5 });
         shed(1 + (roll() < 0.35 ? 1 : 0));
@@ -1106,19 +1140,20 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       spring(pull, grip?.way || puller ? 1 : 0, grip?.way || puller ? 14 : 6, 0.5, dt);
       if (tear >= 0.998) {
         lay();
-        shed(6);
+        up ? shed(18, shell(P).mouth) : shed(6);
         [mode, since, tear, grip, puller, rung] = ['rise', 0, 1, null, null, 0];
         rate = taps ? 2.2 : 1;
         kit.hint('');
-        hear.pop({ pan: way * 0.4 });
+        up || hear.pop({ pan: way * 0.4 });
         main();
       } else if (!grip && !twist && !puller && due(1.4)) rip();
-      if (shut && since > 0.9) tip('pull', 7);
+      if (shut && since > 0.9) tip(up ? 'lift' : 'pull', 7);
     }
     lay();
     if (mode === 'rise') {
       spring(pull, 0, 6, 0.5, dt);
       for (const k of [lean.x, lean.y, lean.r, spin]) spring(k, k === spin ? spinTo : 0, 6, 0.6, dt);
+      if (shell(P).up && since < 0.7 && roll() < dt * 28) shed(1, shell(P).mouth); // 卡带着金箔出来
       if (rung < 1 && since >= 0.2) (rung = 1), hear.slide({ dur: 0.75 });
       if (rung < 2 && since >= 1.36) (rung = 2), hear.toss({ pan: -0.5 });
       if (since >= 1.5) {
@@ -1216,7 +1251,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       b.t += dt;
       if (b.down) continue;
       const f = Math.exp(-dt * 4.5);
-      [b.vx, b.vy, b.vz] = [b.vx * f + 0.35 * Math.sin(b.rx) * dt, (b.vy - 5.2 * dt) * f, (b.vz - 1.2 * dt) * f];
+      [b.vx, b.vy, b.vz] = b.light ? [b.vx * f + 0.9 * Math.sin(b.rx * 0.5) * dt, (b.vy - 1.15 * dt) * f, (b.vz - 0.5 * dt) * f] : [b.vx * f + 0.35 * Math.sin(b.rx) * dt, (b.vy - 5.2 * dt) * f, (b.vz - 1.2 * dt) * f];
       [b.x, b.y, b.z] = [b.x + b.vx * dt, b.y + b.vy * dt, b.z + b.vz * dt];
       [b.rx, b.ry] = [b.rx + b.wx * dt, b.ry + b.wy * dt];
       const up = mat.height(b.y, b.z);
@@ -1426,7 +1461,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     const small = !p.k && !p.coat && faces[0] && q.s < 0.8; // 第一包的画是屏幕大小的，缩小了看要用能缩的那张
     layer(() => {
       dress(p, q, { far: q.s < 0.6, dim: 1 - 0.14 * p.lum, ...(small && { art: faces[0].art }) });
-      wrap.whole();
+      shell(p).whole();
     });
   };
   const crumbs = (down) => {
@@ -1440,7 +1475,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(null);
-    BIT.set({ uAt, uTurn, uView: view2(), uD: D, uCol: tone.glow.map((x) => x * (down ? 0.8 : 1)) });
+    BIT.set({ uAt, uTurn, uView: view2(), uD: D, uLow: shell(P).up ? 0.7 : 0.25, uCol: (P.cover?.gold || tone.glow).map((x) => x * (down ? 0.8 : 1)) });
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, BITS);
   };
   /** 谁先画：放在垫子上的照放的先后，一叠里照叠的先后，别的照远近 */
@@ -1480,8 +1515,8 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         layer(() => {
           mat.cast(p.a, q, 0.5 * stage, 0.012);
           dress(p, q, { tear: 1, dir: way || 1, gone: 1, full: 0, open: 0.25, dim: FAINT });
-          wrap.back();
-          wrap.front();
+          shell(p).back();
+          shell(p).front();
         });
       }
       layer(() => crumbs(true));
@@ -1508,24 +1543,23 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         layer(() => {
           mat.cast(P.a, pack, 0.55 * stage * (1 - (mode === 'puff' ? 1 - ease(since / 0.8) : 0)), 0.01);
           dressed();
-          if (tear > 0) wrap.back();
-          else wrap.whole();
+          if (tear > 0) shell(P).back();
+          else shell(P).whole();
         });
         if (tear > 0) {
           if (mode === 'rise') order.forEach(draw);
           layer(() => {
             dressed();
-            wrap.front();
-            wrap.strip();
+            shell(P).front();
+            shell(P).strip();
           });
         }
-        // 封口线上走过一道亮光：从这儿撕
-        const g = mode === 'pack' && !tear && !twist && Math.abs(spin.v) < 0.2 && !P.from ? (since % 2.8) / 0.8 : 2;
-        if (g < 1) {
-          const [x, y, z] = wrap.seam(ease(g));
+        const g = shell(P).up ? null : hinting(); // 红包的亮光在金线和火漆上走，自己画
+        if (g !== null) {
+          const [x, y, z] = shell(P).seam(g);
           layer(() => {
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            glow([x, y, z + 0.01], [0.085 * L.h0, 0.05 * L.h0], [...tone.glow, 0.55 * Math.sin(Math.PI * g)], 1.6);
+            glow([x, y, z + 0.01], [0.085 * L.h0, 0.05 * L.h0], [...tone.glow, 0.55 * Math.sin((Math.PI * (since % 2.8)) / 0.8)], 1.6);
           });
         }
       }
@@ -1594,7 +1628,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   }
   T.turn = T.held + 0.25;
   T.tear = T.turn + 1.7;
-  T.torn = T.tear + 1.25;
+  T.torn = T.tear + (shell(packs[0]).up ? 1.7 : 1.25);
   T.deck = T.torn + 1.9;
   T.star = T.deck;
   T.flips = packs[0].cards.slice(0, -1).map((c) => {
@@ -1610,8 +1644,15 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
   }
   T.end = T.back + 1.6 + 0.8;
   let cue = -1;
+  let from = null; // 演示掀红包：手指从多高开始
   /** 演示时手指放到世界坐标的这一点 */
   const point = (x, y, down) => kit.fake(((x + kit.W / kit.H / 2) * kit.H - kit.view.x) / kit.view.k, ((0.5 - y) * kit.H - kit.view.y) / kit.view.k, down);
+  /** 松开封口。红包：火漆脱开了就自己翻过去，还粘着就弹回去 */
+  const drop = () => {
+    const lifted = grip?.way && shell(P).up;
+    grip = null;
+    if (lifted && mode === 'pack') tear > STICK ? rip() : (tearTo = tearGoal = 0);
+  };
   /** 松开转着的包：停到离得近的那一面，甩得快就多转半圈 */
   const settleSpin = () => {
     if (!twist) return;
@@ -1641,16 +1682,17 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       [move.x, move.y] = [at.px, at.py];
       if (!at.down) return void (kit.cv.style.cursor = grabs(...where()) ? 'grab' : (mode === 'show' && touching() !== undefined) || (mode === 'table' && pointing()) ? 'pointer' : '');
       if (grip && mode === 'pack') {
-        const t = along();
-        if (!grip.way && Math.abs(at.px - grip.px) > 6 * kit.dpr) {
-          // 往哪边拉就从哪头撕；撕过的只能接着撕
-          grip.way = way ||= Math.sign(at.px - grip.px);
+        const [t, up] = [along(), shell(P).up];
+        if (!grip.way && (up ? grip.py - at.py : Math.abs(at.px - grip.px)) > 6 * kit.dpr) {
+          // 往哪边拉就从哪头撕；撕过的只能接着撕。红包只能往上掀
+          grip.way = way ||= up ? 1 : Math.sign(at.px - grip.px);
           grip.from = tear;
           grip.at = way > 0 ? grip.t : 1 - grip.t;
           shut = false;
           kit.hint('');
         }
-        if (grip.way) {
+        if (grip.way && up) tearTo = clamp(grip.from + LIFT * (t - grip.at), 0, 1.03); // 跟着手，往回放也跟着落
+        else if (grip.way) {
           const p = way > 0 ? t : 1 - t;
           // 捏在没撕到的地方：按拉了多远算，拉到头正好撕完
           tearTo = Math.max(tearTo, Math.min(1.03, grip.at > grip.from ? grip.from + ((p - grip.at) / Math.max(0.25, 1 - grip.at)) * (1 - grip.from) : p));
@@ -1683,7 +1725,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       letGo();
       const on = grabs(x, y);
       kit.cv.style.cursor = on ? 'grabbing' : '';
-      if (on === 'seam') grip = { px: at.px, t: along() };
+      if (on === 'seam') grip = { px: at.px, py: at.py, t: along() };
       else if (on === 'body') twist = { px: at.px, from: spin.v, to: spin.v };
       else if (on === 'card') drag = { px: at.px };
       if (on === 'seam' || on === 'body') hear.pinch({ pan: pan(x) });
@@ -1692,7 +1734,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       kit.cv.style.cursor = '';
       const tore = grip?.way;
       const on = twist || grip;
-      grip = null;
+      drop();
       settleSpin();
       if (letGo()) return;
       if (tore || moved > 8 * kit.dpr) return;
@@ -1718,7 +1760,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       advance();
     },
     leave() {
-      grip = null;
+      drop();
       settleSpin();
       letGo();
       kit.cv.style.cursor = '';
@@ -1749,7 +1791,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
       const css = ([x, y]) => [(x * kit.H + kit.W / 2) / kit.dpr, (kit.H / 2 - y * kit.H) / kit.dpr].map(Math.round);
       return {
         mode, close, since: +since.toFixed(2), tear: +tear.toFixed(3), way, top, held, n: N, fan: fan.join(), taps, zoom: +cam.z.toFixed(2), stage: +stage.toFixed(3), spin: +spin.v.toFixed(2),
-        ready: faces.filter(Boolean).length, printing: !!printer, fine: !!cards[held]?.fine, seam: pack && [0, 1].map((t) => css(flat(wrap.seam(t)))), pack: P.k, box: pack && [...css([pack.x, pack.y]), Math.round((pack.w * kit.H) / kit.dpr), Math.round((pack.h * kit.H) / kit.dpr)],
+        ready: faces.filter(Boolean).length, printing: !!printer, fine: !!cards[held]?.fine, seam: pack && [0, 1].map((t) => css(flat(shell(P).seam(t)))), pack: P.k, box: pack && [...css([pack.x, pack.y]), Math.round((pack.w * kit.H) / kit.dpr), Math.round((pack.h * kit.H) / kit.dpr)],
         packs: packs.map((p) => ({ n: p.n, open: p.open, down: p.t > 0.6, at: M > 1 ? css(flat(mat.onto(p.x0, p.y0))) : null })),
       }; // prettier-ignore
     },
@@ -1761,6 +1803,7 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         kit.idle = 0;
         if (t < dt) {
           cue = -1;
+          from = null;
           if (kit.at.down) (moved = 1e9), kit.fake(kit.at.x, kit.at.y, false); // 上一遍停在手指还按着的时候
         }
         const on = (k, when) => t >= when && cue < k && ((cue = k), true);
@@ -1784,7 +1827,9 @@ void main(){vec2 u=vec2(v.x,1.-v.y);vec3 c=texture(uScene,u).rgb;if(uAmt>0.)c+=t
         }
         // 手指捏住左上角，沿封口拉到右上：中途顿一下
         if (mode === 'pack' && pack && t >= T.tear) {
-          const [x, y] = flat(wrap.seam(clamp(haul(clamp((t - T.tear) / (T.torn - T.tear))) * 1.06 - 0.02, -0.02, 1.04)));
+          const u = clamp((t - T.tear) / (T.torn - T.tear));
+          const [a, b] = [0, 1].map((k) => flat(shell(P).seam(k)));
+          const [x, y] = shell(P).up ? [a[0], mix(from ??= a[1], b[1], (1.04 * peel(u)) / LIFT)] : flat(shell(P).seam(clamp(haul(u) * 1.06 - 0.02, -0.02, 1.04)));
           point(x, y - 0.012, on(5, T.tear) ? true : undefined);
         } else if (cue === 5 && mode !== 'pack') {
           cue = 6;

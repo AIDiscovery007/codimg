@@ -210,9 +210,9 @@ void main(){ivec2 i=ivec2(gl_FragCoord.xy);vec2 v=gl_FragCoord.xy/uSize,p=vec2(v
       },
     };
   };
-  /** 换上的 logo：text 是几个字，用系统的黑体写；path 是一串轮廓，w、h 是它的大小，套着的轮廓一层实、一层空。画多大、什么颜色，用的时候再定 */
-  const emblem = ({ text, path, w, h }) => {
-    let draw = (c) => c.fill(new Path2D(path), 'evenodd');
+  /** 换上的 logo：text 是几个字，用系统的黑体写；path 是一串轮廓，w、h 是它的大小，套着的轮廓一层实、一层空（毛笔字的笔画会叠着，rule 写 nonzero）。画多大、什么颜色，用的时候再定 */
+  const emblem = ({ text, path, w, h, rule = 'evenodd' }) => {
+    let draw = (c) => c.fill(new Path2D(path), rule);
     if (text) {
       const font = `800 400px system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif`;
       const m = Object.assign(document.createElement('canvas').getContext('2d'), { font }).measureText(text);

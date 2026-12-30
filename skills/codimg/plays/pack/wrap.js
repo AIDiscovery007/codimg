@@ -378,8 +378,10 @@ void main(){vec2 e=(vQ-uMouth.xz)/uMouth.w;float up=max(e.y,0.),half_=uMouth.y/u
   const thick = (n) => 0.012 + 0.0155 * n;
   return {
     thick,
-    /** 印在包上的字：正面底下一行小字，背面的稀有度表。name 包名，没有就印 mark（一个 logo，cover.js 里那种），count 几张，rows 从低到高的 [码, 名字, 工艺]，foot 最底下一行，label 印在拆包台上的那行字，pen 背面的字什么颜色（[r, g, b]，0..1；包是浅的就用深的）。返回的东西 set 时用 ink 传进来，用完 drop() */
-    ink({ name, mark, count, rows, foot, label, pen = [0.957, 0.945, 0.918] }) {
+    sky, // 照在包上的那间摄影棚，红包也用它
+    /** 印在包上的字：正面底下一行小字，背面的稀有度表。name 包名，没有就印 mark（一个 logo，cover.js 里那种），count 几张，rows 从低到高的 [码, 名字, 工艺]，foot 最底下一行，label 印在拆包台上的那行字，pen 背面的字什么颜色（[r, g, b]，0..1；包是浅的就用深的），
+        plain 只印 logo 和张数（红包背面）。返回的东西 set 时用 ink 传进来，用完 drop() */
+    ink({ name, mark, count, rows, foot, label, pen = [0.957, 0.945, 0.918], plain = false }) {
       const line = `${count} 张 · ${count} CARD${count > 1 ? 'S' : ''}`;
       const rgb = (c, a = 1) => `rgba(${c.map((v) => Math.round(255 * v))},${a})`;
       const [INK, DIM, dark] = [rgb(pen), rgb(pen, 0.72), pen[1] < 0.5];
@@ -404,6 +406,17 @@ void main(){vec2 e=(vQ-uMouth.xz)/uMouth.w;float up=max(e.y,0.),half_=uMouth.y/u
           const [wide, left, right, top, bottom] = [Math.min(cx - 0.23, 0.86), 0.1 - cx, 0.13, cy - 0.12, 0.12 - cy];
           const bar = [left + 0.03, 0, Math.min(wide, 0.5) - 0.06, 0.11];
           const tex = paper(2 * B[0] * S, 2 * B[1] * S, (c) => {
+            if (plain) {
+              // 红包背面：偏下一个小 logo，底下一行小字
+              const w = Math.min(0.3, (0.3 * mark.w) / mark.h);
+              const y = B[1] * 1.42 * S;
+              mark.fill(c, (B[0] - w / 2) * S, y, w * S, INK);
+              c.font = `500 ${0.052 * S}px ${FONT}`;
+              c.textAlign = 'center';
+              c.fillStyle = INK;
+              c.fillText(name || line, B[0] * S, y + ((w * mark.h) / mark.w + 0.13) * S);
+              return;
+            }
             const type = (size, bold) => (c.font = `${bold ? 700 : 500} ${size * S}px ${FONT}`);
             const say = (s, x, y, color) => ((c.fillStyle = color), c.fillText(s, (x + B[0]) * S, (B[1] - y) * S));
             const box = (x, y, w, h, color) => ((c.fillStyle = color), c.fillRect((x + B[0]) * S, (B[1] - y - h) * S, w * S, h * S));

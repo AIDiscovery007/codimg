@@ -244,6 +244,9 @@ const packVoice = (kit) => {
   /** n 张卡的一包有多沉：四张是 0（第一版的声音），十张是 1，一张是 −1 */
   const weigh = (n) => Math.max(-1, Math.min(1, (n - 4) / (n < 4 ? 3 : 6)));
   let fat = 0; // 手里这包多沉
+  let dry = false; // 手里这包是纸的（红包），不是锡纸的
+  /** 纸在手里、桌上蹭一下：从一张纸抽走的录音里随便切一小片 */
+  const rub = ({ dur, ...o }) => shot(clip.sheet, { at: 0.15 + 0.7 * dice(), dur, ...o });
   /** 落在布垫上闷的一下：布被压了一下的录音放慢、滤暗，底下垫一声「噗」。w 多沉，0..1 */
   const thump = (w, { gain = 1, ...o } = {}) => {
     shot(clip.cloth, { at: 0.07, dur: 0.09, rate: 0.75 - 0.2 * w, low: 1500 - 500 * w, gain: gain * (0.2 + 0.15 * w), ...o });
@@ -252,17 +255,25 @@ const packVoice = (kit) => {
   /** 一叠卡磕下去的那一声：合上书的录音放慢、滤暗。w 多沉，0..1 */
   const knock = (w, o) => shot(clip.thud, { rate: 0.8 - 0.2 * w, low: 3200 - 1400 * w, gain: 0.25 + 0.3 * w, ...o });
   const hear = {
-    /** 拿起一包：里面 n 张。之后鼓、捏、撕、滑都照这个厚薄来：薄的脆、轻、空，厚的沉、闷、箔绷得紧 */
-    heavy: (n) => void (fat = weigh(n)),
-    /** 画鼓成包：锡纸从零星几下到哗啦一片 */
-    puff: () => shot(clip.foil, { at: 1.5, dur: 1.5, gain: 0.8 + 0.2 * fat, rate: 1 - 0.15 * fat, low: fat > 0 ? 12000 - 7000 * fat : undefined }),
+    /** 拿起一包：里面 n 张，paper 是不是纸的。之后鼓、捏、撕、滑都照这个厚薄来：薄的脆、轻、空，厚的沉、闷、箔绷得紧 */
+    heavy: (n, paper) => void ((fat = weigh(n)), (dry = !!paper)),
+    /** 画鼓成包：锡纸从零星几下到哗啦一片；纸的是折过来，再蹭着抹平 */
+    puff: () => (dry ? (shot(clip.page, { gain: 0.6, wait: 0.15 }), shot(clip.sheet, { gain: 0.6, wait: 0.5 })) : shot(clip.foil, { at: 1.5, dur: 1.5, gain: 0.8 + 0.2 * fat, rate: 1 - 0.15 * fat, low: fat > 0 ? 12000 - 7000 * fat : undefined })),
     /** 手指捏到包：薄的箔松，窸窣得久；厚的一捏就到卡，短，底下闷闷地顶一下 */
     pinch({ pan }) {
-      shot(clip.foil, { at: 1 + 0.9 * dice(), dur: 0.2 - 0.07 * fat, rate: 1 - 0.15 * fat, gain: 0.45 + 0.25 * Math.max(0, fat), pan });
+      if (dry) rub({ dur: 0.09, rate: 1.15, gain: 0.5, pan });
+      else shot(clip.foil, { at: 1 + 0.9 * dice(), dur: 0.2 - 0.07 * fat, rate: 1 - 0.15 * fat, gain: 0.45 + 0.25 * Math.max(0, fat), pan });
       if (fat > 0) play('thud', { w: fat, gain: 0.05 * fat, pan });
     },
     /** 撕开一小截：从撕口的录音里随便切一小片，撕得快就切得密、调子高。speed 0..1 */
     rip: ({ speed, pan }) => shot(clip.tear, { at: 0.22 + 1.35 * dice(), dur: 0.09 - 0.03 * speed + 0.02 * fat, rate: (0.85 + 0.35 * speed) * (1 - 0.15 * fat), gain: (0.35 + 0.4 * speed) * (1 + 0.25 * fat), low: fat > 0 ? 13000 - 5000 * fat : undefined, pan: pan + 0.2 * (dice() - 0.5) }),
+    /** 红包：火漆脱开，干干地一声，带下来一丝纸 */
+    unseal() {
+      shot(clip.snap, { dur: 0.12, rate: 1.2, gain: 0.9 });
+      shot(clip.tear, { wait: 0.03, at: 1.25, dur: 0.16, gain: 0.28 });
+    },
+    /** 封舌翻过去 */
+    turn: () => shot(clip.page, { gain: 0.6 }),
     /** 最后一下扯断，断口的箔跟着抖；厚包里的卡跟着顿一下 */
     pop({ pan }) {
       shot(clip.tear, { at: 1.27, dur: 0.1, rate: 1.2 - 0.2 * fat, gain: 1, pan });
@@ -271,7 +282,8 @@ const packVoice = (kit) => {
     },
     /** 一叠卡从包里滑出来，dur 秒后在手里磕齐。厚的一张蹭着一张出来，拖得长，磕得重；薄的一抽就出来了 */
     slide({ dur }) {
-      shot(clip.foil, { at: 0.25, dur: dur * (0.7 + 0.15 * fat), gain: 0.7, rate: 1 - 0.12 * fat, low: 6000 - 1500 * fat });
+      if (dry) shot(clip.sheet, { at: 0.1, dur: dur * 0.8, gain: 0.45, rate: 0.8, low: 3000 }), [0, 1].forEach((i) => shot(clip.deal, { wait: i * dur * 0.3, gain: 0.65 - 0.1 * i, rate: 0.6 + 0.05 * i }));
+      else shot(clip.foil, { at: 0.25, dur: dur * (0.7 + 0.15 * fat), gain: 0.7, rate: 1 - 0.12 * fat, low: 6000 - 1500 * fat });
       for (let i = 0; i <= 3 * Math.max(0, fat); i++) shot(clip.deal, { wait: i * dur * 0.17, gain: 0.35 - 0.05 * i, rate: 0.7 + 0.07 * i });
       shot(clip.flip, { wait: dur - SNAP / (1 - 0.12 * fat), gain: 0.5 + 0.3 * fat, rate: 1 - 0.12 * fat });
       if (fat > 0) knock(fat * 0.7, { wait: dur }), thump(fat * 0.6, { gain: fat, wait: dur });
@@ -279,14 +291,15 @@ const packVoice = (kit) => {
     /** 空包掉下去 */
     drop: () => shot(clip.foil, { at: 2.5, dur: 0.45, rate: 0.8, gain: 0.4 }),
     /** 一包滑到拆包台上停住：箔和布垫蹭一下，0.1 秒后闷闷地停住，n 张的包有多沉就多沉。连着来几包，每包蹭的地方、停的快慢都差一点 */
-    dealt({ pan, n }) {
+    dealt({ pan, n, paper }) {
       const w = (weigh(n) + 1) / 2;
       shot(clip.cloth, { at: 0.05 * dice(), gain: 0.32, rate: 1.15 - 0.25 * w + 0.12 * (dice() - 0.5), low: 6000, pan });
-      shot(clip.foil, { at: 0.3 + 2.4 * dice(), dur: 0.16, rate: 1.1 - 0.25 * w, gain: 0.3, low: 7000 - 2500 * w, pan });
+      if (paper) rub({ dur: 0.17, rate: 1.1 - 0.2 * w, gain: 0.4, pan });
+      else shot(clip.foil, { at: 0.3 + 2.4 * dice(), dur: 0.16, rate: 1.1 - 0.25 * w, gain: 0.3, low: 7000 - 2500 * w, pan });
       thump(w, { wait: 0.08 + 0.04 * dice(), pan });
     },
-    /** 从桌上拿起一包：箔被捏住，轻轻一声 */
-    pickup: ({ pan }) => shot(clip.foil, { at: 1 + 0.9 * dice(), dur: 0.16, rate: 1.1, gain: 0.35, pan }),
+    /** 从桌上拿起一包：箔被捏住，轻轻一声；纸的蹭着桌布起来 */
+    pickup: ({ pan, paper }) => (paper ? rub({ dur: 0.2, rate: 1.2, gain: 0.45, pan }) : shot(clip.foil, { at: 1 + 0.9 * dice(), dur: 0.16, rate: 1.1, gain: 0.35, pan })),
     /** 看完的一叠放回桌上：磕齐，落在布垫上 */
     putdown({ pan }) {
       shot(clip.flip, { at: SNAP - 0.04, gain: 0.3, low: 6000, pan });
@@ -298,8 +311,13 @@ const packVoice = (kit) => {
       shot(clip.deal, { at: 0.2, dur: 0.1, rate: 1.15, gain: 0.2, low: 3000, pan });
       thump(0, { gain: 0.5, wait: 0.05, pan });
     },
-    /** 空包扔到一边：空的锡纸包落在布上，窸窣一下，弹一下 */
+    /** 空包扔到一边：空的锡纸包落在布上，窸窣一下，弹一下；空信封飘着翻一下，轻轻落下 */
     toss({ pan }) {
+      if (dry) {
+        shot(clip.page, { at: 0.15, dur: 0.45, rate: 0.9, gain: 0.3, pan });
+        rub({ wait: 0.3, dur: 0.14, rate: 0.9, gain: 0.25, pan });
+        return thump(0, { gain: 0.4, wait: 0.3, pan });
+      }
       const at = 2.2 + 0.5 * dice();
       shot(clip.foil, { at, dur: 0.22, rate: 1.2, gain: 0.3, pan });
       shot(clip.foil, { wait: 0.3, at: at + 0.3, dur: 0.1, rate: 1.3, gain: 0.14, pan });

@@ -63,6 +63,7 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 | 沿画里真正的边剪东西，挖空的地方补上 | `cutout.mjs`、`fill.mjs` |
 | 圈一下、点几下抠出一样东西，边是半透明的；沿着点几下抠出整根细杆；补上身后 | `matte.mjs` 的 `scissors`、`gap`、`inward`，跑模型的是 `onnx.mjs` |
 | 从一张画看出远近、哪里朝上、往哪边歪（不联网，模型随 skill 带着，14.6 MB，一张约三秒） | `depth.mjs` 的 `look`，数据在旁边的 `depth.bin`；`snow`、`storm`、`comic` 在用 |
+| 毛笔字：简体、繁体、日文、字母变成轮廓，写进网页就不挑看的人有没有字体；吉利话常用的一百来个字随 skill 带着，别的头一次联网取整套字库 | `brush.mjs` 的 `brush`，字存在旁边的 `brush.json`；`firework`、`pack` 在用 |
 | 看懂一张画：地面在哪，哪些东西站在上头、上半身在哪，主角和脸在哪，每一处多近、朝哪边 | `scene.mjs` 的 `read`，先拿 `skirt` 把东西边上那圈歪了的朝向理好；`storm`、`comic` 在用 |
 | 画里的主角是哪几样，挨在一起的分开，满画都是主角的就说没有 | `subject.mjs` 的 `leads`、`ready`，出来的 `mask` 直接交给 `matte.mjs` 的 `thing`；`sticker` 在用 |
 | 按名字拆图层、补人身后的背景（要 `--ai`） | `prepare` 收到的 `layers`，实现在 `scripts/lib/split.mjs` |

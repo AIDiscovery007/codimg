@@ -44,17 +44,18 @@ const paint = (c) => {
   if (!/^(#[\da-f]{3,8}|[a-z]+|[a-z]+\([\w\s.,%/+-]*\))$/i.test(String(c).trim())) throw new Error(`底色要写成 CSS 颜色，例如 '#14161a'，收到「${c}」`);
   return String(c).trim();
 };
-/** 角落那行 made with codimg：只在单独打开的网页上，?ui=0 嵌进别处、大图、录像、模块里都没有；不要就是 credit: false。深底用浅字，浅底用深字 */
+/** 角落的 codimg 文字 logo，点开是官网：只在单独打开的网页上，?ui=0 嵌进别处、大图、录像、模块里都没有；不要就是 credit: false。
+    和官网页头是同一个，六个字母是六扇小窗，窗里的画描成了矢量；浅底、深底各一份（assets/logo-*.svg），深底那份提亮过。指着它，字母往右撑开 */
 export const made = (bg, credit = true) => {
   if (credit === false) return '';
   const c = /^#[\da-f]{6}/i.test(bg) ? [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16)) : [0, 0, 0];
-  const [ink, halo] = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1 > 140 ? ['#2b2622', '255,255,255'] : ['#fff', '0,0,0'];
-  return `<style>#made{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));padding:6px;font:500 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.02em;color:${ink};text-shadow:0 0 6px rgba(${halo},.55);text-decoration:none;opacity:.5;-webkit-tap-highlight-color:transparent}#made:hover,#made:focus-visible{opacity:1}@media (max-width:700px){#made{bottom:auto;top:max(8px,env(safe-area-inset-top))}}</style>
-    <a id="made" href="https://codimg.dev" target="_blank" rel="noopener">made with codimg</a>
+  const [logo, halo] = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1 > 140 ? ['logo-light.svg', '255,255,255'] : ['logo-dark.svg', '0,0,0'];
+  return `<style>#made{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));padding:6px;opacity:.9;transition:opacity .15s;-webkit-tap-highlight-color:transparent}#made svg{display:block;width:62px;overflow:visible;filter:drop-shadow(0 0 1px rgba(${halo},.5)) drop-shadow(0 0 4px rgba(${halo},.35))}#made:hover,#made:focus-visible{opacity:1}@media (hover:hover) and (prefers-reduced-motion:no-preference){#made g{transition:transform .5s cubic-bezier(.32,.72,0,1)}#made:hover g{transform:translateX(calc(var(--n)*2px))}}@media (max-width:700px){#made{bottom:auto;top:max(8px,env(safe-area-inset-top))}}</style>
+    <a id="made" href="https://codimg.dev" target="_blank" rel="noopener" aria-label="made with codimg">${asset(logo).trim()}</a>
     <script>if (/[?&]ui=0/.test(location.search)) document.getElementById('made').remove()</script>`;
 };
 /** 做完网页说的那一句 */
-export const MADE = '角落有一行小字 made with codimg，点开是 codimg.dev；交付时说一声，不要就加 --no-credit 再跑一次';
+export const MADE = '角落有一个小小的 codimg 文字 logo，点开是 codimg.dev；交付时说一声，不要就加 --no-credit 再跑一次';
 export const toHTML = (data, { title = 'codimg', bg = '#14161a', credit } = {}) => {
   const v = { title: esc(title), bg: paint(bg), data: lump(data), player: playerFor(data), made: made(bg, credit) };
   return asset('viewer.html').replace(/\{\{(\w+)\}\}/g, (_, k) => v[k]);

@@ -48,7 +48,7 @@ const USAGE = `codimg play —— 让画活过来：把一张或几张画放进�
         --set 名=值               改一项设定，不用另写 JSON；可重复
         --ai                      请 Nano Banana 3 拆图层：照名字找人、补他们身后的地方（要 GEMINI_API_KEY，画会发给它）
         --title 标题  --lang zh|en（默认跟着看的人的浏览器走）  --bg '#14161a'
-        --no-credit               角落不放 made with codimg 那行小字`;
+        --no-credit               角落不放 codimg 的文字 logo`;
 
 function parse(argv) {
   const pos = [];

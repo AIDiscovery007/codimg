@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { render, unpack } from '../../scripts/lib/render.mjs';
+import { brush } from '../brush.mjs';
 import { silhouette } from './logo.mjs';
 /** 稀有度从低到高，固定的：[码, 中文, 英文, 这一级有哪几种工艺]。边框、铭牌、光的颜色写在 foil.js 的 PACK_TIER */
 const TIERS = [
@@ -34,8 +35,10 @@ const COVERS = {
   metal: ['液态金属', 'Liquid metal', ['黑', '蓝', '红', '绿']],
   relief: ['刻线', 'Engraved', ['黑', '蓝', '红', '绿']],
   holo: ['镭射', 'Holographic', ['黑', '青柠', '白']],
+  envelope: ['红包', 'Red envelope', ['大红']], // 不是锡纸，是纸信封，写在 envelope.js
 };
-const COLOURS = { 银: '#e6e9ee', 白: '#f4f5f7', 黑: '#17181c', 灰: '#5b5f6b', 红: '#9c1420', 橙: '#c9541c', 金: '#b98a3c', 青柠: '#e1ff67', 绿: '#07583f', 蓝: '#16288c', 紫: '#5527a8', 粉: '#cf5b8d' };
+const LUCK = ['福', '春', '吉', '喜', '财']; // 红包火漆上的字，几包轮着用
+const COLOURS = { 银: '#e6e9ee', 白: '#f4f5f7', 黑: '#17181c', 灰: '#5b5f6b', 红: '#9c1420', 大红: '#b9151c', 橙: '#c9541c', 金: '#b98a3c', 青柠: '#e1ff67', 绿: '#07583f', 蓝: '#16288c', 紫: '#5527a8', 粉: '#cf5b8d' };
 const ENGLISH = { silver: '银', white: '白', black: '黑', grey: '灰', gray: '灰', red: '红', orange: '橙', gold: '金', lime: '青柠', green: '绿', blue: '蓝', purple: '紫', pink: '粉' };
 const STYLED = Object.fromEntries(Object.entries(COVERS).flatMap(([k, [zh, en]]) => [k, zh, en].map((n) => [n.toLowerCase(), k])));
 /** sRGB 0..1 ↔ 明暗、浓淡、色相（OKLab 的极坐标） */
@@ -62,8 +65,17 @@ const palette = (rgb) => {
     cloth: fromLCH(0.225, Math.min(0.022, 0.006 + C * 0.12), C > 0.03 ? h : 4.7),
   };
 };
+/** 一个颜色 → 红包的一整套：纸、烫的金、火漆三样颜色，shine 火漆有几成像金属，pearl 纸有几成珠光（金的才有），glow 里头漏出来的光。纸是浅的、金的，火漆就换成红的，不然看不出来 */
+const envelopeOf = (rgb) => {
+  const [L, C, h] = toLCH(rgb);
+  const golden = C > 0.05 && h > 1 && h < 1.9;
+  const pale = L > 0.66 || golden;
+  return { ...palette(rgb), paper: rgb.map((v) => +v.toFixed(4)), gold: pale ? [0.78, 0.55, 0.22] : [0.93, 0.7, 0.36], wax: pale ? [0.66, 0.06, 0.07] : [0.9, 0.66, 0.31], shine: pale ? 0.1 : 1, pearl: golden ? 0.85 : 0, glow: [1, 0.82, 0.52] };
+};
 /** 动作声用声音库里的哪几段 */
 const CLIPS = { foil: 'crisp_packet/rustle', tear: 'envelope/tear', flip: 'next/page', deal: 'back/turn', shine: 'shine/sweep', cloth: 'cloth/rustle', thud: 'book/shut' };
+/** 红包另外用的几样 */
+const PAPER = { page: 'page/turn', sheet: 'sticker/sheet', snap: 'twigs/snap' };
 const MOST = 20; // 一包最多装得下几张
 /** 两个宽高比差几倍 */
 const apart = (a, b) => Math.max(a / b, b / a);
@@ -91,19 +103,19 @@ export default {
   wide: true, // 画之外是桌面和看过的卡：竖的片子里画小一点也不空
   /** 张数多的时候描稿小一点：卡面最多一千来像素宽，几十张加起来还要发得出去 */
   trace: (n) => (n > 6 ? ['--max-mp', String(Math.max(0.2, Math.min(1.2, 10 / n)).toFixed(2))] : []),
-  files: ['focus.mjs', 'flow.mjs', 'pack/flow.js', 'pack/foil.js', 'pack/film.js', 'pack/metal.js', 'pack/sand.js', 'pack/group.js', 'pack/cover.js', 'pack/wrap.js', 'pack/mat.js', 'pack/voice.js'],
+  files: ['focus.mjs', 'flow.mjs', 'pack/flow.js', 'pack/foil.js', 'pack/film.js', 'pack/metal.js', 'pack/sand.js', 'pack/group.js', 'pack/cover.js', 'pack/wrap.js', 'pack/envelope.js', 'pack/mat.js', 'pack/voice.js'],
   look: '最后这一格是合影：星卡在前，别的在它身后和两边，每张都认得出是哪张画，反光不脏。分了包的，前一格是拆包台：每包平放着，谁也不压谁。封面看第一格：摆得正，没裁掉要紧的地方',
   poses: ['每张卡', '每张卡的正面往左、往右各倾斜一次：画认得清，两次的反光落在不同的地方，底下的铭牌是它的稀有度'],
   words: {
     zh: {
-      open: '开包', deal: '摆上拆包台', pick: '随手拿一包', tear: '撕开', flip: '翻开', next: '下一张', group: '合影', stow: '放回台上', back: '收回画里', busy: '正在印卡…',
-      pull: '沿着封口一拉；拖着包身能转过去看背面', tap: '点一下翻开', tilt: '动一动，看反光', swap: '点后面的换到前面，点前面的拿近看', choose: '想先拆哪包，点哪包', done: '全拆完了。点哪一叠，再看哪一叠',
+      open: '开包', deal: '摆上拆包台', pick: '随手拿一包', tear: '撕开', unseal: '拆红包', flip: '翻开', next: '下一张', group: '合影', stow: '放回台上', back: '收回画里', busy: '正在印卡…',
+      pull: '沿着封口一拉；拖着包身能转过去看背面', lift: '捏住火漆往上一掀；拖着红包能转过去看背面', tap: '点一下翻开', tilt: '动一动，看反光', swap: '点后面的换到前面，点前面的拿近看', choose: '想先拆哪包，点哪包', done: '全拆完了。点哪一叠，再看哪一叠',
       card: '{0} · {1} / {2}', packed: '{0} · {1} 张', nth: '第 {0} 包', foot: '每包最后一张是星卡。画面全部由代码画成。',
       ...Object.fromEntries(TIERS.map(([code, zh]) => ['rank' + code, zh])), ...Object.fromEntries(Object.entries(KINDS).map(([k, [zh]]) => [k, zh])),
     },
     en: {
-      open: 'Open the pack', deal: 'Lay out the packs', pick: 'Pick one for me', tear: 'Tear it', flip: 'Flip', next: 'Next card', group: 'All together', stow: 'Back on the table', back: 'Back to the picture', busy: 'Printing the cards…',
-      pull: 'Drag along the seal to tear; drag the pack to turn it around', tap: 'Click to flip', tilt: 'Move around to catch the light', swap: 'Click one behind to swap it in, the front one to look closer', choose: 'Click the pack you want to open first', done: 'All open. Click a pile to see it again',
+      open: 'Open the pack', deal: 'Lay out the packs', pick: 'Pick one for me', tear: 'Tear it', unseal: 'Open it', flip: 'Flip', next: 'Next card', group: 'All together', stow: 'Back on the table', back: 'Back to the picture', busy: 'Printing the cards…',
+      pull: 'Drag along the seal to tear; drag the pack to turn it around', lift: 'Lift the wax seal to open; drag the envelope to turn it around', tap: 'Click to flip', tilt: 'Move around to catch the light', swap: 'Click one behind to swap it in, the front one to look closer', choose: 'Click the pack you want to open first', done: 'All open. Click a pile to see it again',
       card: '{0} · {1} / {2}', packed: '{0} · {1} cards', nth: 'Pack {0}', foot: 'The last card in every pack is the star. Every pixel is drawn by code.',
       ...Object.fromEntries(TIERS.map(([code, , en]) => ['rank' + code, en])), ...Object.fromEntries(Object.entries(KINDS).map(([k, [, en]]) => [k, en])),
     },
@@ -218,6 +230,16 @@ export default {
       stamps.set(file, shape);
       return shape;
     };
+    /** 火漆上的字用毛笔写：一个字顶满，两个字上下叠，四个字排成方的，别的排一行。取不到毛笔字就是 null */
+    const signet = async (text) => {
+      const chars = [...text];
+      const glyphs = /^[\u4e00-\u9fff]{1,6}$/.test(text) && (await brush(text, { note }));
+      if (!glyphs) return null;
+      const cols = chars.length === 2 ? 1 : chars.length === 4 ? 2 : chars.length;
+      const at = chars.map((c, i) => ({ g: glyphs[c], x: (i % cols) * 960, y: Math.floor(i / cols) * 960 }));
+      const box = at.reduce(([a, b, c, d], { g, x, y }) => [Math.min(a, x + g.box[0]), Math.min(b, y - g.box[3]), Math.max(c, x + g.box[2]), Math.max(d, y - g.box[1])], [1e9, 1e9, -1e9, -1e9]);
+      return { w: box[2] - box[0], h: box[3] - box[1], rule: 'nonzero', path: at.map(({ g, x, y }) => `M${x - box[0]} ${y - box[1]}${g.path}`).join('') };
+    };
     /** 第 k 包的封面，写进网页的样子 */
     const coverOf = async (own, k) => {
       const list = Array.isArray(s.cover) ? s.cover : null;
@@ -234,10 +256,11 @@ export default {
       }
       const style = o.style || 'window';
       const [, , inks] = COVERS[style];
-      const cover = { kind: style, turn: k * 7, ...palette(o.color || colour(inks[k % inks.length])) };
-      if (o.logo === undefined) return cover;
-      const logo = String(o.logo).trim();
-      if (!isFile(logo)) return !logo || [...logo].length > 12 ? die(`${where} 的 logo 写一张图的路径，或者 12 个字以内的几个字。收到「${logo}」`) : { ...cover, logo: { text: logo } };
+      const paper = style === 'envelope';
+      const cover = { kind: style, turn: k * 7, ...(paper ? envelopeOf : palette)(o.color || colour(inks[k % inks.length])) };
+      if (o.logo === undefined && !paper) return cover;
+      const logo = o.logo === undefined ? LUCK[k % LUCK.length] : String(o.logo).trim();
+      if (!isFile(logo)) return !logo || [...logo].length > 12 ? die(`${where} 的 logo 写一张图的路径，或者 12 个字以内的几个字。收到「${logo}」`) : { ...cover, logo: (paper && (await signet(logo))) || { text: logo } };
       return { ...cover, logo: await stamp(logo, `${where} 的 logo`) };
     };
     const covers = [];
@@ -281,11 +304,15 @@ export default {
     const bytes = datas.reduce((sum, d) => sum + d.length, 0);
     if (bytes > 28e6) note(`画的数据一共 ${Math.round(bytes / 1e6)} MB，网页太大，发不成 Artifact（上限 32 MB），手机上也慢：描稿时加 --max-mp ${Math.max(0.2, 10 / arts.length).toFixed(1)}，或者直接给图片，它会自己描小`);
     return {
-      title: blind ? '开卡' : many ? (names.length > 6 ? names[0] : names.join(' · ')) : names[0], // 盲盒的标题不能说出里面是谁
+      title: blind ? (covers.every((c) => c?.kind === 'envelope') ? '拆红包' : '开卡') : many ? (names.length > 6 ? names[0] : names.join(' · ')) : names[0], // 盲盒的标题不能说出里面是谁
       ...(blind && { bg: '#0b0b0d', early: true }), // 一打开看见的是台布，不是画的底色；用不着画，先开起来
       blobs,
       spec: { packs, ranks: TIERS.map(([code, , , kinds]) => [code, kinds]), focus, auto: s.auto, once: s.once, seed: s.seed },
-      sounds: ({ use }) => Object.fromEntries(Object.entries(CLIPS).map(([k, id]) => [k, use(id, k)])),
+      sounds: ({ use }) => {
+        const paper = covers.map((c) => c?.kind === 'envelope');
+        const { foil, ...rest } = CLIPS;
+        return Object.fromEntries(Object.entries({ ...rest, ...(!paper.every(Boolean) && { foil }), ...(paper.some(Boolean) && PAPER) }).map(([k, id]) => [k, use(id, k)]));
+      },
     };
   },
 };
