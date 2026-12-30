@@ -4,14 +4,16 @@
 
 把任意图片用纯代码重新画出来，再让它变得能玩。
 
+看它动起来：[codimg.dev](https://codimg.dev/zh?utm_source=github)。先玩这三件：[一包机械闪卡](https://codimg.dev/zh/examples/four-machines-card-pack?utm_source=github)、[能揭下来的奶茶店暹罗猫](https://codimg.dev/zh/examples/boba-shop-siamese-sticker?utm_source=github)、[下着雪的山城](https://codimg.dev/zh/examples/hill-town-train-snowfall?utm_source=github)。
+
 codimg 是给 Claude Code、Codex、Cursor、Gemini CLI 这类编程 agent 用的 skill。把图交给 agent，它会把像素描成矢量数据，做成网页、SVG、JS 模块、PNG 或视频，成品里不嵌原图。
 
 <p align="center">
-  <a href="https://codimg.dev/zh/plays/comic"><img src=".github/images/comic.gif" height="360" alt="电车上看书的人和睡着的猫，重印成会动的漫画"></a>
-  <a href="https://codimg.dev/zh/plays/sticker"><img src=".github/images/sticker.gif" height="360" alt="茶壶、花瓶和三只杯子从画里揭下来，变成贴纸"></a>
+  <a href="https://codimg.dev/zh/plays/comic?utm_source=github"><img src=".github/images/comic.gif" height="360" alt="电车上看书的人和睡着的猫，重印成会动的漫画"></a>
+  <a href="https://codimg.dev/zh/plays/sticker?utm_source=github"><img src=".github/images/sticker.gif" height="360" alt="茶壶、花瓶和三只杯子从画里揭下来，变成贴纸"></a>
 </p>
 
-每一件都从一张图开始，做出来是一个网页。更多能玩的在 [codimg.dev](https://codimg.dev/zh)。
+每一件都从一张图开始，做出来是一个网页。
 
 ## 安装
 
@@ -41,20 +43,20 @@ npx skills add AIDiscovery007/codimg -g
 
 | 玩法 | 是什么 | 用几张图 |
 |---|---|---|
-| `stitch` 刺绣 | 一针一针绣出来 | 1 或 2 张 |
-| `pack` 开卡 | 撕开锡纸，翻出闪卡 | 几张都行 |
-| `letter` 文成画 | 点一个词，它化成一张画 | 一篇文章配 1 到 12 张 |
-| `night` 奇妙夜 | 关了灯，画里的人就醒了 | 1 张 |
-| `snow` 落雪 | 雪落下来，积在帽檐、屋顶和街道上 | 1 张 |
-| `storm` 霹雳 | 画里下雨，劈下闪电 | 1 张 |
-| `comic` 破格 | 印成一格会动的漫画，每次一套新演法 | 1 张 |
-| `sticker` 贴贴 | 主角揭下来，变成一张真贴纸 | 1 张 |
-| `bloom` 拂花 | 手一拂，花草弯开又站回来 | 1 张 |
-| `firework` 烟花 | 让夜空把画画出来 | 1 到 8 张 |
-| `shatter` 碎片变形 | 碎成万片，再拼成另一张 | 1 到 8 张 |
-| `hole` 黑洞 | 一粒粒吞进去，又原样吐出来 | 1 到 8 张 |
-| `marble` 湿拓 | 把颜料梳开，再看它流回去 | 1 到 8 张 |
-| `align` 错位 | 转到对的角度，碎片才合拢 | 1 到 3 张 |
+| `stitch` [刺绣](https://codimg.dev/zh/plays/embroidery?utm_source=github) | 一针一针绣出来 | 1 或 2 张 |
+| `pack` [开卡](https://codimg.dev/zh/plays/card-pack?utm_source=github) | 撕开锡纸，翻出闪卡 | 几张都行 |
+| `letter` [文成画](https://codimg.dev/zh/plays/letter?utm_source=github) | 点一个词，它化成一张画 | 一篇文章配 1 到 12 张 |
+| `night` [奇妙夜](https://codimg.dev/zh/plays/after-dark?utm_source=github) | 关了灯，画里的人就醒了 | 1 张 |
+| `snow` [落雪](https://codimg.dev/zh/plays/snowfall?utm_source=github) | 雪落下来，积在帽檐、屋顶和街道上 | 1 张 |
+| `storm` [霹雳](https://codimg.dev/zh/plays/thunderstorm?utm_source=github) | 画里下雨，劈下闪电 | 1 张 |
+| `comic` [破格](https://codimg.dev/zh/plays/comic?utm_source=github) | 印成一格会动的漫画，每次一套新演法 | 1 张 |
+| `sticker` [贴贴](https://codimg.dev/zh/plays/sticker?utm_source=github) | 主角揭下来，变成一张真贴纸 | 1 张 |
+| `bloom` [拂花](https://codimg.dev/zh/plays/bloom?utm_source=github) | 手一拂，花草弯开又站回来 | 1 张 |
+| `firework` [烟花](https://codimg.dev/zh/plays/fireworks?utm_source=github) | 让夜空把画画出来 | 1 到 8 张 |
+| `shatter` [碎片变形](https://codimg.dev/zh/plays/shatter?utm_source=github) | 碎成万片，再拼成另一张 | 1 到 8 张 |
+| `hole` [黑洞](https://codimg.dev/zh/plays/black-hole?utm_source=github) | 一粒粒吞进去，又原样吐出来 | 1 到 8 张 |
+| `marble` [湿拓](https://codimg.dev/zh/plays/marbling?utm_source=github) | 把颜料梳开，再看它流回去 | 1 到 8 张 |
+| `align` [错位](https://codimg.dev/zh/plays/alignment?utm_source=github) | 转到对的角度，碎片才合拢 | 1 到 3 张 |
 
 ## 需要什么
 

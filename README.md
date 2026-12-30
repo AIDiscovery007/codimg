@@ -4,14 +4,16 @@ English | [中文](README.zh.md)
 
 Redraw any picture as pure code, then make it playable.
 
+See it move: [codimg.dev](https://codimg.dev/?utm_source=github). Start with [four machines in a card pack](https://codimg.dev/examples/four-machines-card-pack?utm_source=github), [a boba shop cat you can peel off](https://codimg.dev/examples/boba-shop-siamese-sticker?utm_source=github) or [a hill town under snow](https://codimg.dev/examples/hill-town-train-snowfall?utm_source=github).
+
 codimg is a skill for coding agents such as Claude Code, Codex, Cursor and Gemini CLI. Hand your agent a picture and it traces the pixels into vector data, then gives you a web page, SVG, JS module, PNG or video. The original image isn't embedded in the result.
 
 <p align="center">
-  <a href="https://codimg.dev/plays/comic"><img src=".github/images/comic.gif" height="360" alt="A painting of a man reading on a tram, with a cat asleep beside him, reprinted as a moving comic"></a>
-  <a href="https://codimg.dev/plays/sticker"><img src=".github/images/sticker.gif" height="360" alt="A teapot, a vase and three cups peeling out of their picture as stickers"></a>
+  <a href="https://codimg.dev/plays/comic?utm_source=github"><img src=".github/images/comic.gif" height="360" alt="A painting of a man reading on a tram, with a cat asleep beside him, reprinted as a moving comic"></a>
+  <a href="https://codimg.dev/plays/sticker?utm_source=github"><img src=".github/images/sticker.gif" height="360" alt="A teapot, a vase and three cups peeling out of their picture as stickers"></a>
 </p>
 
-Each started as one picture and became one web page. Play with more at [codimg.dev](https://codimg.dev).
+Each started as one picture and became one web page.
 
 ## Install
 
@@ -43,20 +45,20 @@ The skill's instructions are written in Chinese. You can talk to your agent in a
 
 | Play | What it does | Pictures |
 |---|---|---|
-| `stitch` Embroidery | Stitches the picture in silk, thread by thread | 1 or 2 |
-| `pack` Card Pack | Tear the foil and flip shiny cards | any number |
-| `letter` Letter | Tap a word and it becomes a picture | 1 to 12, with a text |
-| `night` After Dark | Lights off, and the picture wakes up | 1 |
-| `snow` Snowfall | Snow falls and settles on hats, roofs and streets | 1 |
-| `storm` Thunderstorm | Rain and lightning inside the picture | 1 |
-| `comic` Out of Frame | Reprints as a moving comic, a new mix every time | 1 |
-| `sticker` Sticker | Peel the subject off the page and stick it on a desk | 1 |
-| `bloom` Bloom | Brush the grass and flowers, and they sway back | 1 |
-| `firework` Fireworks | The night sky draws your picture | 1 to 8 |
-| `shatter` Shatter | Breaks into shards that form another picture | 1 to 8 |
-| `hole` Black Hole | Swallowed grain by grain, then given back | 1 to 8 |
-| `marble` Marbling | Comb the paint apart and watch it flow back | 1 to 8 |
-| `align` Alignment | Pieces that only line up from one angle | 1 to 3 |
+| `stitch` [Embroidery](https://codimg.dev/plays/embroidery?utm_source=github) | Stitches the picture in silk, thread by thread | 1 or 2 |
+| `pack` [Card Pack](https://codimg.dev/plays/card-pack?utm_source=github) | Tear the foil and flip shiny cards | any number |
+| `letter` [Letter](https://codimg.dev/plays/letter?utm_source=github) | Tap a word and it becomes a picture | 1 to 12, with a text |
+| `night` [After Dark](https://codimg.dev/plays/after-dark?utm_source=github) | Lights off, and the picture wakes up | 1 |
+| `snow` [Snowfall](https://codimg.dev/plays/snowfall?utm_source=github) | Snow falls and settles on hats, roofs and streets | 1 |
+| `storm` [Thunderstorm](https://codimg.dev/plays/thunderstorm?utm_source=github) | Rain and lightning inside the picture | 1 |
+| `comic` [Comic](https://codimg.dev/plays/comic?utm_source=github) | Reprints as a moving comic, a new mix every time | 1 |
+| `sticker` [Sticker](https://codimg.dev/plays/sticker?utm_source=github) | Peel the subject off the page and stick it on a desk | 1 |
+| `bloom` [Bloom](https://codimg.dev/plays/bloom?utm_source=github) | Brush the grass and flowers, and they sway back | 1 |
+| `firework` [Fireworks](https://codimg.dev/plays/fireworks?utm_source=github) | The night sky draws your picture | 1 to 8 |
+| `shatter` [Shatter](https://codimg.dev/plays/shatter?utm_source=github) | Breaks into shards that form another picture | 1 to 8 |
+| `hole` [Black Hole](https://codimg.dev/plays/black-hole?utm_source=github) | Swallowed grain by grain, then given back | 1 to 8 |
+| `marble` [Marbling](https://codimg.dev/plays/marbling?utm_source=github) | Comb the paint apart and watch it flow back | 1 to 8 |
+| `align` [Alignment](https://codimg.dev/plays/alignment?utm_source=github) | Pieces that only line up from one angle | 1 to 3 |
 
 ## Requirements
 
