@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { grab, sum } from './onnx.mjs';
 
-/** 吉利话里常用的字、数字和字母，存在 brush.json 里，不用联网 */
+/** 过年、生日、结婚、毕业这些话里常用的字、数字和字母，存在 brush.json 里，不用联网。要添字见 evals/毛笔字/话.txt */
 const KEPT = JSON.parse(fs.readFileSync(new URL('brush.json', import.meta.url), 'utf8'));
 /** 整套字库从这儿取，记死版本、核对指纹 */
 const REPO = ['https://cdn.jsdelivr.net/gh/google/fonts@', 'https://raw.githubusercontent.com/google/fonts/'].map((from) => `${from}d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/`);
 /** 一句话只用一套字写，前一套有缺的就整句换后一套：头一套是简体和字母，第二套是繁体和日文 */
-const FONTS = [
+export const FONTS = [
   { name: 'MaShanZheng', sha: '6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb' },
   { name: 'YujiBoku', sha: '94fda16384f3bdac24376a000c57e99abfa314961bd89ef27badfb7410322003' },
 ];
@@ -141,7 +141,7 @@ export function outlines(font, text) {
 }
 
 /** 整套字库，几 MB：下过一次就从本地拿。取的是整套，不把要写的字报给别人；取不到就没有 */
-async function whole({ name, sha }) {
+export async function whole({ name, sha }) {
   const file = path.join(os.tmpdir(), 'codimg-play', `${name}.ttf`);
   if (fs.existsSync(file)) return fs.readFileSync(file);
   const part = `${file}.${process.pid}`;

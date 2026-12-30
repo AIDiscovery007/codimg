@@ -395,7 +395,7 @@ async function build(play, files, given, opt) {
     title: esc(title),
     lang: common.lang === 'en' ? 'en' : 'zh-CN',
     bg: done.bg || pics[0].bg, // 一打开不是第一张画的玩法，自己定页面底色
-    made: made(done.bg || pics[0].bg, opt.credit),
+    made: made(done.bg || pics[0].bg, opt.credit, true),
     wait: common.lang === 'en' ? 'Getting ready…' : '正在准备…',
     css: [play.css, done.css].filter(Boolean).join('\n'),
     body: done.body ? done.body.trimEnd() + '\n' : '', // 玩法自己放在最前头的网页内容

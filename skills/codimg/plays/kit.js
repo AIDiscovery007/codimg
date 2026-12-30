@@ -470,7 +470,7 @@ s+=texture(uSrc,u+vec2(h.x*2.,0.))+texture(uSrc,u-vec2(h.x*2.,0.))+texture(uSrc,
     if (label) go.textContent = label;
     if (act) go.onclick = () => touch() && act();
   };
-  /** 提示文字底下是亮的还是暗的，字的颜色跟着换。不写就看页面底色 */
+  /** 画面底下是亮的还是暗的，提示文字和角落的 logo 跟着换。不写就看页面底色 */
   kit.tone = (light) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(kit.pics[0].bg.slice(i, i + 2), 16));
     document.body.classList.toggle('light', light ?? r * 0.3 + g * 0.6 + b * 0.1 > 150);

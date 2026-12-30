@@ -25,7 +25,7 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 **play.js** 是一句 `codimgStage(async (kit) => ({ … }))`。`kit` 里有：
 - 画面：`kit.gl`（WebGL2），`kit.W kit.H` 画布像素，`kit.view` 画摆在哪、多大，`kit.fit(pic)` 另一张画摆在哪，`kit.look(i)` 换一张取景。
 - 贴图：`kit.first()` 第一张画，正好是屏幕上的大小；`kit.sheet(i, k)` 第 i 张画按 k 倍；`kit.tex` `kit.target` `kit.prog` `kit.buffer` `kit.vao` `kit.soften`（柔化、泛光、柔影）。`await kit.open(i)` 取矢量数据，用完 `kit.shut(i)`。
-- 交互：`kit.at` 指针（原图坐标、速度、按住多久），`kit.main(文字, 做什么)` 主按钮，`kit.slider`，`kit.hint(一句话, 几秒)`，`kit.tone(底下亮不亮)` 换提示的深浅，`kit.t(键)` 取界面文字。
+- 交互：`kit.at` 指针（原图坐标、速度、按住多久），`kit.main(文字, 做什么)` 主按钮，`kit.slider`，`kit.hint(一句话, 几秒)`，`kit.tone(底下亮不亮)` 换提示和角落 logo 的深浅，`kit.t(键)` 取界面文字。
 - 声音：`kit.sound.play('glass', {…})` 响一声，`kit.sound.bed('wind', 0..1)` 背景声；自己的声音加到 `kit.sound.voices`（`tone`、`hiss`、`noise` 是现成的零件）；手机喇叭放不出 200 Hz 以下，背景声别只有低频；挑音高、左右用 `kit.sound.dice()`，不用 `Math.random`。整段演示的响度在 -28 到 -18 LUFS，峰值低于 -3 dB，`--check` 会量。
 - 声音表：用户照画写的 `sounds`，命令行已经查好、嵌好，在 `kit.spec.sounds`。`kit.sound.scene(0..1, 第几张)` 每一步都调：画完整时 1，碎了、藏起来了就小；`kit.sound.whole(第几张)` 画拼好的那一下调一次；`kit.sound.shot([名字, 音量], { gain, pan, rate })` 放一段录音。要多收几样，默认导出里写 `sounds: ['bed', …]`，`prepare` 返回 `sounds({ given, use, pics })`，照 `plays/night/`；`--help` 里那一样怎么写，加在 `play.mjs` 的 `ROWS`。声音固定、不收声音表的，写 `sounds: []`，照 `plays/firework/`。加声音见 `sounds/make.py`。
 - 自己往网页里放了能点的元素：点到时先调 `kit.wake()`，演示才停、声音才放得出来。录像只录得到画布，`kit.filming` 为真时把网页里的字画上去。
@@ -63,7 +63,7 @@ plays/<名字>/guide.md    --help 打印的就是它：一句话说清做什么�
 | 沿画里真正的边剪东西，挖空的地方补上 | `cutout.mjs`、`fill.mjs` |
 | 圈一下、点几下抠出一样东西，边是半透明的；沿着点几下抠出整根细杆；补上身后 | `matte.mjs` 的 `scissors`、`gap`、`inward`，跑模型的是 `onnx.mjs` |
 | 从一张画看出远近、哪里朝上、往哪边歪（不联网，模型随 skill 带着，14.6 MB，一张约三秒） | `depth.mjs` 的 `look`，数据在旁边的 `depth.bin`；`snow`、`storm`、`comic` 在用 |
-| 毛笔字：简体、繁体、日文、字母变成轮廓，写进网页就不挑看的人有没有字体；吉利话常用的一百来个字随 skill 带着，别的头一次联网取整套字库 | `brush.mjs` 的 `brush`，字存在旁边的 `brush.json`；`firework`、`pack` 在用 |
+| 毛笔字：简体、繁体、日文、字母变成轮廓，写进网页就不挑看的人有没有字体；过年、生日、结婚、毕业、过节常说的话随 skill 带着，不用联网，别的字头一次联网取整套字库；要添在 `evals/毛笔字/话.txt` 加一行 | `brush.mjs` 的 `brush`，字存在旁边的 `brush.json`；`firework`、`pack` 在用 |
 | 看懂一张画：地面在哪，哪些东西站在上头、上半身在哪，主角和脸在哪，每一处多近、朝哪边 | `scene.mjs` 的 `read`，先拿 `skirt` 把东西边上那圈歪了的朝向理好；`storm`、`comic` 在用 |
 | 画里的主角是哪几样，挨在一起的分开，满画都是主角的就说没有 | `subject.mjs` 的 `leads`、`ready`，出来的 `mask` 直接交给 `matte.mjs` 的 `thing`；`sticker` 在用 |
 | 按名字拆图层、补人身后的背景（要 `--ai`） | `prepare` 收到的 `layers`，实现在 `scripts/lib/split.mjs` |

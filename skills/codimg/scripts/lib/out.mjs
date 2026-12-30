@@ -45,14 +45,19 @@ const paint = (c) => {
   return String(c).trim();
 };
 /** 角落的 codimg 文字 logo，点开是官网：只在单独打开的网页上，?ui=0 嵌进别处、大图、录像、模块里都没有；不要就是 credit: false。
-    和官网页头是同一个，六个字母是六扇小窗，窗里的画描成了矢量；浅底、深底各一份（assets/logo-*.svg），深底那份提亮过。指着它，字母往右撑开 */
-export const made = (bg, credit = true) => {
+    和官网页头是同一个，六个字母是六扇小窗，窗里的画描成了矢量；浅底、深底各一份（assets/logo-*.svg），深底那份提亮过。指着它，字母往右撑开。
+    照底色挑一份；玩法的网页会变暗变亮（天黑、关灯），写 both 两份都带着，跟着 kit.tone 换 */
+export const made = (bg, credit = true, both = false) => {
   if (credit === false) return '';
-  const c = /^#[\da-f]{6}/i.test(bg) ? [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16)) : [0, 0, 0];
-  const [logo, halo] = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1 > 140 ? ['logo-light.svg', '255,255,255'] : ['logo-dark.svg', '0,0,0'];
-  return `<style>#made{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));padding:6px;opacity:.9;transition:opacity .15s;-webkit-tap-highlight-color:transparent}#made svg{display:block;width:62px;overflow:visible;filter:drop-shadow(0 0 1px rgba(${halo},.5)) drop-shadow(0 0 4px rgba(${halo},.35))}#made:hover,#made:focus-visible{opacity:1}@media (hover:hover) and (prefers-reduced-motion:no-preference){#made g{transition:transform .5s cubic-bezier(.32,.72,0,1)}#made:hover g{transform:translateX(calc(var(--n)*2px))}}@media (max-width:700px){#made{bottom:auto;top:max(8px,env(safe-area-inset-top))}}</style>
-    <a id="made" href="https://codimg.dev" target="_blank" rel="noopener" aria-label="made with codimg">${asset(logo).trim()}</a>
-    <script>if (/[?&]ui=0/.test(location.search)) document.getElementById('made').remove()</script>`;
+  const light = /^#[\da-f]{6}/i.test(bg) && [0.3, 0.6, 0.1].reduce((s, k, i) => s + k * parseInt(bg.slice(1 + i * 2, 3 + i * 2), 16), 0) > 150;
+  const logo = (kind) => asset(`logo-${kind}.svg`).trim().replace('<svg', `<svg class="${kind}"`);
+  // 两份的字母一样，轮廓写一遍就够
+  const logos = both ? logo('dark') + logo('light').replace(/<clipPath.*?<\/clipPath>/g, '') : logo(light ? 'light' : 'dark');
+  const glow = (kind, c) => `#made .${kind}{filter:drop-shadow(0 0 1px rgba(${c},.5)) drop-shadow(0 0 4px rgba(${c},.35))}`;
+  const swap = both ? '#made svg{transition:opacity .4s}#made .light{position:absolute;left:6px;top:6px;opacity:0}.light #made .dark{opacity:0}.light #made .light{opacity:1}' : '';
+  return `<style>#made{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));padding:6px;opacity:.9;transition:opacity .15s;-webkit-tap-highlight-color:transparent}#made svg{display:block;width:62px;overflow:visible}${glow('dark', '0,0,0')}${glow('light', '255,255,255')}${swap}#made:hover,#made:focus-visible{opacity:1}@media (hover:hover) and (prefers-reduced-motion:no-preference){#made g{transition:transform .5s cubic-bezier(.32,.72,0,1)}#made:hover g{transform:translateX(calc(var(--n)*2px))}}@media (max-width:700px){#made{bottom:auto;top:max(8px,env(safe-area-inset-top))}}</style>
+    <a id="made" href="https://codimg.dev" target="_blank" rel="noopener" aria-label="made with codimg">${logos}</a>
+    <script>${both && light ? "document.body.classList.add('light');" : ''}if (/[?&]ui=0/.test(location.search)) document.getElementById('made').remove()</script>`;
 };
 /** 做完网页说的那一句 */
 export const MADE = '角落有一个小小的 codimg 文字 logo，点开是 codimg.dev；交付时说一声，不要就加 --no-credit 再跑一次';
