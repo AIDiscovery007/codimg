@@ -38,6 +38,7 @@ Put a picture in your project and ask your agent in plain words:
 - Split this icon sheet into separate SVGs.
 - Make the people in `painting.jpg` come alive at night.
 - Turn these eight photos into fireworks and film it.
+- Put our family photos in a red envelope for Lunar New Year, then write 新年快乐 in fireworks.
 
 The skill's instructions are written in Chinese. You can talk to your agent in any language, and the pages it makes have Chinese and English buttons.
 
@@ -46,7 +47,7 @@ The skill's instructions are written in Chinese. You can talk to your agent in a
 | Play | What it does | Pictures |
 |---|---|---|
 | `stitch` [Embroidery](https://codimg.dev/plays/embroidery?utm_source=github) | Stitches the picture in silk, thread by thread | 1 or 2 |
-| `pack` [Card Pack](https://codimg.dev/plays/card-pack?utm_source=github) | Tear the foil and flip shiny cards | any number |
+| `pack` [Card Pack](https://codimg.dev/plays/card-pack?utm_source=github) | Tear the foil and flip shiny cards, or open a red envelope for Lunar New Year | any number |
 | `letter` [Letter](https://codimg.dev/plays/letter?utm_source=github) | Tap a word and it becomes a picture | 1 to 12, with a text |
 | `night` [After Dark](https://codimg.dev/plays/after-dark?utm_source=github) | Lights off, and the picture wakes up | 1 |
 | `snow` [Snowfall](https://codimg.dev/plays/snowfall?utm_source=github) | Snow falls and settles on hats, roofs and streets | 1 |
@@ -54,7 +55,7 @@ The skill's instructions are written in Chinese. You can talk to your agent in a
 | `comic` [Comic](https://codimg.dev/plays/comic?utm_source=github) | Reprints as a moving comic, a new mix every time | 1 |
 | `sticker` [Sticker](https://codimg.dev/plays/sticker?utm_source=github) | Peel the subject off the page and stick it on a desk | 1 |
 | `bloom` [Bloom](https://codimg.dev/plays/bloom?utm_source=github) | Brush the grass and flowers, and they sway back | 1 |
-| `firework` [Fireworks](https://codimg.dev/plays/fireworks?utm_source=github) | The night sky draws your picture | 1 to 8 |
+| `firework` [Fireworks](https://codimg.dev/plays/fireworks?utm_source=github) | The night sky draws your picture and writes your wish in brush letters | 1 to 8 |
 | `shatter` [Shatter](https://codimg.dev/plays/shatter?utm_source=github) | Breaks into shards that form another picture | 1 to 8 |
 | `hole` [Black Hole](https://codimg.dev/plays/black-hole?utm_source=github) | Swallowed grain by grain, then given back | 1 to 8 |
 | `marble` [Marbling](https://codimg.dev/plays/marbling?utm_source=github) | Comb the paint apart and watch it flow back | 1 to 8 |
@@ -65,12 +66,12 @@ The skill's instructions are written in Chinese. You can talk to your agent in a
 - Node 22.20 or later to run the install and update commands above. codimg itself runs on Node 18 or later, with nothing else to install.
 - Chrome, Edge or Chromium, to read JPG, WebP and HEIC, export SVG and check pages.
 - ffmpeg, only to export video.
-- For `sticker` and `bloom`, an internet connection the first time. They download 60 to 150 MB of models and keep them in your user cache folder.
+- For `sticker` and `bloom`, an internet connection the first time. They download 60 to 150 MB of models and keep them in your user cache folder. `firework` and `pack` come with brush lettering for common greetings, and download 6 to 15 MB of fonts the first time you write anything else.
 - `GEMINI_API_KEY`, only if you want AI to split a picture into layers for `night`.
 
 ## Privacy
 
-Tracing runs on your computer. Your agent may still send the picture to its own model when it looks at it. With `night --ai`, the picture is also sent to Google's Gemini API. `letter` asks Google Fonts or jsDelivr for a font, and Google Fonts is sent the characters your text uses. `sticker` and `bloom` download their models, and nothing of yours is uploaded.
+Tracing runs on your computer. Your agent may still send the picture to its own model when it looks at it. With `night --ai`, the picture is also sent to Google's Gemini API. `letter` asks Google Fonts or jsDelivr for a font, and Google Fonts is sent the characters your text uses. `sticker` and `bloom` only download their models, and `firework` and `pack` only download whole fonts. Nothing of yours is uploaded, including the words you write.
 
 ## License
 

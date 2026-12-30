@@ -38,13 +38,14 @@ npx skills add AIDiscovery007/codimg -g
 - 把这张图标合集拆成一个个 SVG。
 - 让 `画.jpg` 里的人晚上活过来。
 - 把这八张照片放成烟花，录成视频。
+- 过年了，把全家福装进一个能拆的红包，再放一场写着「新年快乐」的烟花。
 
 ## 玩法
 
 | 玩法 | 是什么 | 用几张图 |
 |---|---|---|
 | `stitch` [刺绣](https://codimg.dev/zh/plays/embroidery?utm_source=github) | 一针一针绣出来 | 1 或 2 张 |
-| `pack` [开卡](https://codimg.dev/zh/plays/card-pack?utm_source=github) | 撕开锡纸，翻出闪卡 | 几张都行 |
+| `pack` [开卡](https://codimg.dev/zh/plays/card-pack?utm_source=github) | 撕开锡纸，翻出闪卡；过年能换成红包 | 几张都行 |
 | `letter` [文成画](https://codimg.dev/zh/plays/letter?utm_source=github) | 点一个词，它化成一张画 | 一篇文章配 1 到 12 张 |
 | `night` [奇妙夜](https://codimg.dev/zh/plays/after-dark?utm_source=github) | 关了灯，画里的人就醒了 | 1 张 |
 | `snow` [落雪](https://codimg.dev/zh/plays/snowfall?utm_source=github) | 雪落下来，积在帽檐、屋顶和街道上 | 1 张 |
@@ -52,7 +53,7 @@ npx skills add AIDiscovery007/codimg -g
 | `comic` [破格](https://codimg.dev/zh/plays/comic?utm_source=github) | 印成一格会动的漫画，每次一套新演法 | 1 张 |
 | `sticker` [贴贴](https://codimg.dev/zh/plays/sticker?utm_source=github) | 主角揭下来，变成一张真贴纸 | 1 张 |
 | `bloom` [拂花](https://codimg.dev/zh/plays/bloom?utm_source=github) | 手一拂，花草弯开又站回来 | 1 张 |
-| `firework` [烟花](https://codimg.dev/zh/plays/fireworks?utm_source=github) | 让夜空把画画出来 | 1 到 8 张 |
+| `firework` [烟花](https://codimg.dev/zh/plays/fireworks?utm_source=github) | 让夜空把画画出来，还能用毛笔写上「新年快乐」 | 1 到 8 张 |
 | `shatter` [碎片变形](https://codimg.dev/zh/plays/shatter?utm_source=github) | 碎成万片，再拼成另一张 | 1 到 8 张 |
 | `hole` [黑洞](https://codimg.dev/zh/plays/black-hole?utm_source=github) | 一粒粒吞进去，又原样吐出来 | 1 到 8 张 |
 | `marble` [湿拓](https://codimg.dev/zh/plays/marbling?utm_source=github) | 把颜料梳开，再看它流回去 | 1 到 8 张 |
@@ -63,12 +64,12 @@ npx skills add AIDiscovery007/codimg -g
 - Node 22.20 以上：跑上面的安装、更新命令要用。codimg 自己只要 Node 18 以上，不用再装别的依赖。
 - Chrome、Edge 或 Chromium：读 JPG、WebP、HEIC，导出 SVG 和检查网页时用。
 - ffmpeg：只有导出视频才用。
-- 联网：头一次用 `sticker`、`bloom` 要下载 60 到 150 MB 的模型，存在用户缓存里，以后不用再下。
+- 联网：头一次用 `sticker`、`bloom` 要下载 60 到 150 MB 的模型，存在用户缓存里，以后不用再下。`firework` 和 `pack` 自带常用吉利话的毛笔字，写别的字时，头一次要下 6 到 15 MB 的字库。
 - `GEMINI_API_KEY`：只有想让 AI 替奇妙夜拆图层才用。
 
 ## 隐私
 
-描图在你自己的电脑上完成。agent 看图时，可能会把图发给它自己的模型；用 `night --ai` 时，图还会发给 Google 的 Gemini。`letter` 会去 Google Fonts 或 jsDelivr 取字体，文章里用到哪些字会发给 Google Fonts。`sticker` 和 `bloom` 只下载模型，不上传你的东西。
+描图在你自己的电脑上完成。agent 看图时，可能会把图发给它自己的模型；用 `night --ai` 时，图还会发给 Google 的 Gemini。`letter` 会去 Google Fonts 或 jsDelivr 取字体，文章里用到哪些字会发给 Google Fonts。`sticker` 和 `bloom` 只下载模型，`firework` 和 `pack` 只下载整套字库，都不上传你的东西，也不会把你写的字发出去。
 
 ## 协议
 
