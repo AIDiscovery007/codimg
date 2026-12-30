@@ -77,6 +77,6 @@ Tracing runs on your computer. Your agent may still send the picture to its own 
 
 [FSL-1.1-MIT](LICENSE.md). Use codimg for anything you like, except selling a product that competes with it. Each version becomes MIT two years after it comes out.
 
-What you make is yours. The pages, SVGs, modules, images and videos codimg gives you, including the code inside them, can be used for any purpose, commercial work included, with no notice needed. Web pages carry a small "made with codimg" link in one corner. Ask your agent to leave it out, or pass `--no-credit`.
+What you make is yours. The pages, SVGs, modules, images and videos codimg gives you, including the code inside them, can be used for any purpose, commercial work included, with no notice needed. Web pages carry a small codimg logo in one corner that links to codimg.dev. Ask your agent to leave it out, or pass `--no-credit`.
 
 Third-party work is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Redrawing a picture doesn't change who owns it, so check the rights before you publish someone else's work.

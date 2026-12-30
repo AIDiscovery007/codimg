@@ -75,6 +75,6 @@ npx skills add AIDiscovery007/codimg -g
 
 [FSL-1.1-MIT](LICENSE.md)。怎么用都行，只是不能拿 codimg 去卖同类的产品；每一版发布满两年，自动变成 MIT。
 
-做出来的东西归你：codimg 给你的网页、SVG、模块、图片和视频，连同里面的代码，想怎么用都行，商用也可以，不用署名。网页角落有一行小字 made with codimg，不想要就让 agent 去掉，或者加 `--no-credit`。
+做出来的东西归你：codimg 给你的网页、SVG、模块、图片和视频，连同里面的代码，想怎么用都行，商用也可以，不用署名。网页角落有一个小小的 codimg 文字 logo，点开是官网，不想要就让 agent 去掉，或者加 `--no-credit`。
 
 第三方内容列在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。重新画一遍不改变图的版权，发布别人的作品前先确认授权。
